@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { newId, saveReading } from '../../data/db';
+import { clearTempsAfter, newId, saveReading } from '../../data/db';
 import { fromLocalInput, toLocalInput } from '../../domain/dates';
 import { previousReading } from '../../domain/periods';
 import type { Reading, Settings } from '../../domain/types';
@@ -59,11 +59,9 @@ export function ConfirmStep({ readings, editing, ocr, photo, takenAt, onDone, on
       isReset,
     };
     await saveReading(r);
-    if (editing && timeChanged) {
-      const next = readings
-        .filter((x) => x.id !== r.id && Date.parse(x.takenAt) > Date.parse(takenAtISO))
-        .sort((a, b) => Date.parse(a.takenAt) - Date.parse(b.takenAt))[0];
-      if (next) await saveReading({ ...next, outdoorAvg: null, outdoorMax: null });
+    if (timeChanged) {
+      await clearTempsAfter(takenAtISO, r.id); // new neighbour (covers backdated inserts)
+      if (editing) await clearTempsAfter(editing.takenAt, r.id); // old neighbour when the time moved
     }
     onDone();
   };

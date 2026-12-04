@@ -46,8 +46,21 @@ export async function saveReading(r: Reading): Promise<void> {
   void requestPersistentStorage();
 }
 
+export async function clearTempsAfter(takenAt: string, excludeId?: string): Promise<void> {
+  const t = Date.parse(takenAt);
+  const all = await db.readings.toArray();
+  const next = all
+    .filter((x) => x.id !== excludeId && Date.parse(x.takenAt) > t)
+    .sort((a, b) => Date.parse(a.takenAt) - Date.parse(b.takenAt))[0];
+  if (next && (next.outdoorAvg !== null || next.outdoorMax !== null)) {
+    await db.readings.update(next.id, { outdoorAvg: null, outdoorMax: null });
+  }
+}
+
 export async function deleteReading(id: string): Promise<void> {
+  const r = await db.readings.get(id);
   await db.readings.delete(id);
+  if (r) await clearTempsAfter(r.takenAt, id);
 }
 
 export async function putReadings(rs: Reading[]): Promise<void> {

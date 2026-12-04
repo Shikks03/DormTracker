@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db, deleteReading, getSettings, listReadings, newId, replaceAllReadings, saveReading, saveSettings } from './db';
+import { clearTempsAfter, db, deleteReading, getSettings, listReadings, newId, replaceAllReadings, saveReading, saveSettings } from './db';
 import { DEFAULT_SETTINGS, type Reading } from '../domain/types';
 
 const R = (takenAt: string, kWh: number): Reading => ({
@@ -43,5 +43,47 @@ describe('readings', () => {
     await saveReading(R('2026-12-03T00:00:00.000Z', 5));
     await replaceAllReadings([R('2026-11-01T00:00:00.000Z', 1)]);
     expect((await listReadings()).map((r) => r.kWh)).toEqual([1]);
+  });
+});
+
+describe('stale outdoor temps', () => {
+  const T = (takenAt: string, kWh: number): Reading => ({ ...R(takenAt, kWh), outdoorAvg: 30, outdoorMax: 35 });
+  const seed = async () => {
+    const a = T('2026-12-01T00:00:00.000Z', 1);
+    const b = T('2026-12-02T00:00:00.000Z', 2);
+    const c = T('2026-12-03T00:00:00.000Z', 3);
+    await replaceAllReadings([a, b, c]);
+    return { a, b, c };
+  };
+
+  it('deleting a reading clears the following reading temps only', async () => {
+    const { a, b, c } = await seed();
+    await deleteReading(b.id);
+    const rs = await listReadings();
+    expect(rs.find((r) => r.id === c.id)).toMatchObject({ outdoorAvg: null, outdoorMax: null });
+    expect(rs.find((r) => r.id === a.id)).toMatchObject({ outdoorAvg: 30, outdoorMax: 35 });
+  });
+
+  it('clearTempsAfter clears only the next reading after a time', async () => {
+    const { a, b, c } = await seed();
+    await clearTempsAfter('2026-12-01T12:00:00.000Z');
+    const rs = await listReadings();
+    expect(rs.find((r) => r.id === a.id)?.outdoorAvg).toBe(30);
+    expect(rs.find((r) => r.id === b.id)?.outdoorAvg).toBeNull();
+    expect(rs.find((r) => r.id === c.id)?.outdoorAvg).toBe(30);
+  });
+
+  it('is a no-op after the last reading', async () => {
+    await seed();
+    await clearTempsAfter('2026-12-04T00:00:00.000Z');
+    expect((await listReadings()).every((r) => r.outdoorAvg === 30)).toBe(true);
+  });
+
+  it('skips excludeId', async () => {
+    const { b, c } = await seed();
+    await clearTempsAfter('2026-12-01T12:00:00.000Z', b.id);
+    const rs = await listReadings();
+    expect(rs.find((r) => r.id === b.id)?.outdoorAvg).toBe(30);
+    expect(rs.find((r) => r.id === c.id)?.outdoorAvg).toBeNull();
   });
 });
