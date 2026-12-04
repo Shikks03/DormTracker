@@ -60,11 +60,11 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
         <p className="muted">Photograph the submeter straight on, close enough that the kWh number fills a good part of the frame.</p>
         <label className="btn primary block">
           Take photo
-          <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+          <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const el = e.currentTarget; void onFile(el.files?.[0]).finally(() => { el.value = ""; }); }} />
         </label>
         <label className="btn block">
           Choose from gallery
-          <input type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+          <input type="file" accept="image/*" hidden onChange={(e) => { const el = e.currentTarget; void onFile(el.files?.[0]).finally(() => { el.value = ""; }); }} />
         </label>
         <button className="btn block" onClick={() => setStep('confirm')}>Enter manually</button>
         {error && <p className="flag">{error}</p>}

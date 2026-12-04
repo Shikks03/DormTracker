@@ -129,7 +129,7 @@ export function SettingsView({ readings, settings }: { readings: Reading[]; sett
         <button className="btn primary block" onClick={() => void exportData()} disabled={!readings.length}>Export backup</button>
         <label className="btn block">
           Import backup…
-          <input type="file" accept="application/json,.json" hidden onChange={(e) => void pickImport(e.target.files?.[0])} />
+          <input type="file" accept="application/json,.json" hidden onChange={(e) => { const el = e.currentTarget; void pickImport(el.files?.[0]).finally(() => { el.value = ""; }); }} />
         </label>
         {pending && (
           <div className="stack">
