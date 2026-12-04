@@ -49,6 +49,7 @@ export function setpointComparison(periods: Period[]): Finding | null {
     .sort((a, b) => a.sp - b.sp);
   if (ok.length < 2) return null;
   const [lo, hi] = lowHigh(ok);
+  if (hi.avg <= 0 || hi.avg === lo.avg) return null;
   return {
     id: 'setpoint',
     title: 'AC setting',
@@ -61,6 +62,7 @@ export function setpointComparison(periods: Period[]): Finding | null {
 export function heatEffect(periods: Period[]): Finding | null {
   const withTemp = periods.filter((p) => p.end.outdoorAvg !== null);
   if (withTemp.length < 5) return null;
+  if (new Set(withTemp.map((p) => p.end.outdoorAvg)).size < 2) return null;
   const points = withTemp.map((p) => ({ x: p.end.outdoorAvg as number, y: p.perNight }));
   const { slope, intercept, r2 } = linearRegression(points);
   const strength = r2 < 0.2 ? 'weak' : r2 < 0.5 ? 'moderate' : 'strong';
@@ -84,6 +86,7 @@ export function setpointByHeat(periods: Period[]): Finding | null {
       .map(([sp, g]) => ({ sp, avg: avgPerNight(g), nights: sumNights(g) }));
     if (ok.length < 2) continue;
     const [lo, hi] = lowHigh(ok);
+    if (hi.avg <= 0 || hi.avg === lo.avg) continue;
     sentences.push(`Around ${center}°C outside, ${lo.sp}°C used ${pctLess(lo.avg, hi.avg)}% less than ${hi.sp}°C.`);
     basis += ok.reduce((a, g) => a + g.nights, 0);
   }
@@ -97,6 +100,7 @@ export function trend(periods: Period[], today: string): Finding | null {
     if (sumNights(cur) < 3 || sumNights(prev) < 3) return;
     const a = avgPerNight(cur);
     const b = avgPerNight(prev);
+    if (b <= 0) return;
     const change = Math.round((a / b - 1) * 100);
     const rel = change === 0 ? 'the same as' : `${Math.abs(change)}% ${change > 0 ? 'more' : 'less'} than`;
     sentences.push(`${label} averaged ${a.toFixed(2)} kWh/night, ${rel} ${prevLabel}.`);

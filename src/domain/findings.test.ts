@@ -95,3 +95,29 @@ describe('computeFindings', () => {
     expect(computeFindings([], { pricePerKWh: 10, currency: 'USD', today: '2026-12-03' })).toEqual([]);
   });
 });
+
+describe('degenerate inputs', () => {
+  it('heatEffect is null when outdoor temperatures have no spread', () => {
+    expect(heatEffect([1, 2, 3, 4, 5].map((i) => P({ kWh: i, out: 30 })))).toBeNull();
+  });
+
+  it('trend skips comparisons against a zero baseline', () => {
+    const ps = [
+      ...['2026-12-01', '2026-12-02', '2026-12-03'].map((d) => P({ kWh: 1, date: d })),
+      ...['2026-11-24', '2026-11-25', '2026-11-26'].map((d) => P({ kWh: 0, date: d })),
+    ];
+    expect(trend(ps, '2026-12-03')).toBeNull();
+  });
+
+  it('setpointComparison is null when setpoints use the same or zero energy', () => {
+    const same = [24, 24, 24].map(() => P({ kWh: 2, sp: 24 })).concat([22, 22, 22].map(() => P({ kWh: 2, sp: 22 })));
+    expect(setpointComparison(same)).toBeNull();
+    const zero = [24, 24, 24].map(() => P({ kWh: 0, sp: 24 })).concat([22, 22, 22].map(() => P({ kWh: 0, sp: 22 })));
+    expect(setpointComparison(zero)).toBeNull();
+  });
+
+  it('setpointByHeat skips bands with no difference', () => {
+    const ps = [P({ kWh: 2, sp: 25, out: 30 }), P({ kWh: 2, sp: 25, out: 30 }), P({ kWh: 2, sp: 22, out: 30 }), P({ kWh: 2, sp: 22, out: 30 })];
+    expect(setpointByHeat(ps)).toBeNull();
+  });
+});
