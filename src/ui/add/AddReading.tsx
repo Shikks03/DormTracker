@@ -39,9 +39,17 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
   const runOcr = async () => {
     if (!photo) return;
     setStep('reading');
-    await saveSettings({ ocr: { angle, crop } });
+    try {
+      await saveSettings({ ocr: { angle, crop } });
+    } catch {
+      /* remembering the framing is optional */
+    }
     await new Promise((r) => setTimeout(r, 30)); // let "Reading…" paint before the CPU-heavy vote
-    setOcr(readMeter((a) => grayCrop(photo, a, crop), angle));
+    try {
+      setOcr(readMeter((a) => grayCrop(photo, a, crop), angle));
+    } catch {
+      setOcr(null); // manual entry on the confirm screen
+    }
     setStep('confirm');
   };
 

@@ -48,7 +48,10 @@ export function grayCrop(src: HTMLCanvasElement, angleDeg: number, crop: Crop, t
   const rgba = ctx.getImageData(0, 0, out.width, out.height).data;
   const data = new Uint8Array(out.width * out.height);
   for (let i = 0; i < data.length; i++) data[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
-  return { data, width: out.width, height: out.height };
+  const result = { data, width: out.width, height: out.height };
+  r.width = r.height = 0; // free canvas memory (iOS Safari)
+  out.width = out.height = 0;
+  return result;
 }
 
 export function inkToCanvas(ink: Uint8Array, w: number, h: number): HTMLCanvasElement {
