@@ -49,10 +49,9 @@ button or by losing power, so the kWh value may drop.
 ## Tech stack
 
 - **Vite + React + TypeScript**: static build deployed to Vercel with no config.
-- **vite-plugin-pwa**: manifest, service worker, offline caching (including OCR model files).
+- **vite-plugin-pwa**: manifest, service worker, offline caching.
 - **Dexie**: IndexedDB wrapper for readings and settings.
-- **Tesseract.js**: OCR engine, with a seven-segment-trained traineddata model, self-hosted
-  in `/public` so it works offline and is cached by the service worker.
+- **Custom seven-segment decoder** (plain TypeScript, no OCR library). See the OCR spike result below.
 - **Chart.js** (via react-chartjs-2): bar and scatter-with-trend-line charts for findings.
 - **Vitest**: unit tests.
 
@@ -67,9 +66,12 @@ src/
     findings.ts    periods -> findings (setpoint comparison, temp regression, trends, cost)
     money.ts       kWh -> cost formatting
   ocr/
-    preprocess.ts  crop, grayscale, contrast stretch, adaptive threshold, deskew (canvas)
-    recognize.ts   Tesseract worker wrapper; returns { text, confidence }
-    parse.ts       raw text -> kWh number + plausibility checks against previous reading
+    threshold.ts   adaptive (local-mean) threshold -> ink mask
+    components.ts  connected components
+    segments.ts    ink mask -> digit string (deslant, group digits, sample 7 segment zones)
+    vote.ts        majority vote over several rotation angles and threshold settings
+    canvas.ts      browser adapter: load photo, rotate, crop, grayscale, thumbnail
+    parse.ts       digit string -> kWh number + plausibility checks against previous reading
   data/
     db.ts          Dexie schema + typed accessors
     backup.ts      JSON export/import
@@ -102,7 +104,8 @@ Settings {
   pricePerKWh: number
   currency: string       // e.g. "PHP", displayed with Intl.NumberFormat
   location: { lat, lon, label } | null
-  ocrCrop: { x, y, w, h } | null   // normalized 0–1 crop box, remembered
+  ocr: { angle: number, crop: { x, y, w, h } }  // rotation (deg) + crop normalized 0–1 to the rotated image, remembered
+  lastBackupAt: string | null
 }
 ```
 
@@ -136,30 +139,37 @@ covering the time from the previous reading to this one.
 
 ## OCR pipeline
 
-1. **Capture:** `<input type="file" accept="image/*" capture="environment">`, which opens the
-   camera, or the user picks from the gallery.
-2. **Crop:** the user adjusts a box around the large kWh digits. The box is remembered in
-   settings, so later readings only need a quick check.
-3. **Preprocess (canvas):** grayscale, contrast stretch, adaptive threshold (LCD
-   digits dark on a light background), small rotation correction, upscale ~2×.
-4. **Recognize:** Tesseract.js with the seven-segment model and a whitelist of
-   `0123456789.`. Page segmentation is set to single line.
-5. **Parse + plausibility** (`ocr/parse.ts`):
+**Spike result (2026-12-04):** on the sample photo, Tesseract.js with the `ssd_int` seven-segment
+model misread the digits (`5.61818`, 36% confidence), even on a clean binarized crop. A custom
+decoder read `5.688` in 12 of 14 rotation/threshold votes. It was also correct on synthetic
+digits 0–9, upright and slanted. That is why the pipeline below uses the custom decoder.
+
+1. **Capture:** `<input type="file" accept="image/*" capture="environment">`, which opens the camera,
+   or the user picks from the gallery. EXIF orientation is applied, and the photo is downscaled
+   to a 1600 px long side.
+2. **Rotate + crop:** an angle slider levels the display, and a draggable/resizable box goes around
+   the large kWh digits with margin. A live preview shows the binarized crop and the decoded
+   text. Angle and crop are remembered in settings.
+3. **Threshold:** the crop is converted to grayscale at 200 px tall, then given an adaptive
+   local-mean threshold (block = 0.6×height, C = 12). This handles the glare-to-shadow gradient
+   across the LCD.
+4. **Decode (`segments.ts`):** drop border-touching blobs, specks and long lines. Find the digit
+   band. Estimate the italic slant from the tall segments and shear the image upright. Separate
+   decimal dots (small, low blobs). Group the remaining segments into digits by x-overlap. A
+   digit narrower than 0.3× its height is a "1". A digit with no left vertical segment (3, 7) is
+   anchored to its right edge using the typical digit width. Then sample the 7 segment zones and
+   map the on/off pattern to a digit.
+5. **Vote (`vote.ts`):** decode at the saved angle ±0, 2, 4, 6° with two threshold settings
+   (14 decodes). Only all-digit results count. The top result wins, and up to 3 candidates are
+   returned. The result is flagged when the top two tie or the winner has under 40% of the votes.
+6. **Parse + plausibility** (`ocr/parse.ts`):
    - Must match `^\d{1,5}\.\d{1,3}$`. If the decimal point is missing and the result has
-     4 digits, a decimal is inserted after the first digit, which matches this meter's
-     `X.XXX` format; that assumption is noted in the UI.
+     4 digits, a decimal is inserted after the first digit (this meter's `X.XXX` format).
    - Must be ≥ the previous reading. If it's lower, the user is asked whether the meter was reset.
    - Delta must be ≤ 30 kWh per elapsed day. Otherwise the value is flagged.
-6. **Confirm screen:** shows the cropped image next to the editable kWh value.
-   Flagged or low-confidence values are highlighted. The user also enters the AC setting
-   (the last value is prefilled) and an optional note, then saves.
-
-**Risk and fallback:** Tesseract seven-segment models are community-trained, and the
-specific model must be verified as available and accurate during implementation. The
-sample photo is the acceptance test. If accuracy is poor, replace step 4 with a custom
-seven-segment classifier: split the thresholded crop into digit columns, sample the 7
-segment regions per digit, and map segment patterns to digits. This works reliably for a
-single fixed display. The rest of the pipeline is unchanged.
+7. **Confirm screen:** shows the editable kWh value, tap-to-pick alternative candidates, and
+   highlighted flags. The user also enters the AC setting (the last value is prefilled) and an
+   optional note, then saves.
 
 ## Screens
 
@@ -214,7 +224,8 @@ regressions.
   `findings.ts` covers grouping, regression maths, and minimum-sample hiding. `parse.ts`
   covers regex, decimal insertion, and plausibility flags.
 - **OCR acceptance:** the sample meter photo is stored as a fixture in
-  `tests/fixtures/meter-5688.jpg`, and the expected reading is `5.688`. Further
+  `tests/fixtures/meter-5688.jpg`, and the expected reading is `5.688` by majority vote. The
+  test is decoded in Node with `sharp` standing in for the canvas adapter. Further
   photos can be added to the fixture set over time.
 - **Manual:** install the PWA on a phone, use it offline, capture with the camera, and export/import.
 
@@ -222,5 +233,5 @@ regressions.
 
 - Vercel static deployment of the Vite `dist/` output, with an SPA rewrite to
   `index.html`.
-- OCR model and Tesseract core/worker files are self-hosted under `/public`. No
-  third-party CDN is used at runtime.
+- No runtime third-party assets: the OCR is plain TypeScript bundled with the app. The only
+  network calls are to Open-Meteo.
