@@ -117,12 +117,14 @@ covering the time from the previous reading to this one.
 - **Delta:** `kWh - prev.kWh`.
 - **Reset:** if `isReset` is true, or `kWh < prev.kWh`, the delta is `kWh` (counted from zero).
   When the app detects a drop, the confirm screen asks the user to confirm it was a reset.
-- **Night assignment:** a period is attributed to a calendar date. If the closing reading
-  was taken before 12:00, it is attributed to the previous date (the night it covered).
-  Otherwise it goes to the same date.
-- **Gaps:** if a period covers more than one night (the user skipped days), it spans
-  `nights = max(1, round(hours / 24))`. The calendar shows it as a bracketed multi-day
-  period. Averages use `delta / nights` per night.
+- **Night assignment (03:00 anchor):** night *D* is the night from the evening of *D* to the morning
+  of *D+1*. Its anchor is 03:00 on *D+1*. A period covers every night whose anchor falls in
+  `(start, end]`. This works for morning "after use" readings and evening "before use"
+  readings alike. If no anchor falls inside (both readings on the same day), the period is
+  daytime use, attributed to the date of the closing reading and counted as 1.
+- **Gaps:** `nights = max(1, number of anchors)`. The period's `dates` lists every covered night,
+  and `nightDate` is the last one. Averages use `kWh / nights` per night. A date can have more
+  than one period (e.g. day use plus night use), so the calendar sums their per-night shares.
 - **Cost:** `delta × pricePerKWh`.
 - The AC setpoint and outdoor temperatures come from the closing reading.
 
