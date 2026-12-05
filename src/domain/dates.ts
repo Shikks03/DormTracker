@@ -63,3 +63,10 @@ export function formatShort(key: string): string {
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+
+/** ISO timestamp for 07:30 local on a date key: a morning reading closes the previous night. */
+export function morningOf(key: string): string {
+  const d = parseKey(key);
+  d.setHours(7, 30, 0, 0);
+  return d.toISOString();
+}

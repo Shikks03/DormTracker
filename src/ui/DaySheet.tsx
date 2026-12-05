@@ -12,10 +12,11 @@ interface Props {
   readings: Reading[];
   settings: Settings;
   onClose: () => void;
+  onAdd: () => void;
   onEdit: (r: Reading) => void;
 }
 
-export function DaySheet({ date, periods, readings, settings, onClose, onEdit }: Props) {
+export function DaySheet({ date, periods, readings, settings, onClose, onAdd, onEdit }: Props) {
   const title = parseKey(date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -30,6 +31,7 @@ export function DaySheet({ date, periods, readings, settings, onClose, onEdit }:
           <h2 className="grow" style={{ margin: 0 }}>{title}</h2>
           <button className="btn icon" onClick={onClose} aria-label="Close">×</button>
         </div>
+        <button className="btn primary block" style={{ marginBottom: 12 }} onClick={onAdd}>+ Add reading</button>
         {periods.length === 0 && <p className="muted">No usage period covers this date.</p>}
         {periods.map((p) => (
           <PeriodCard key={p.id} p={p} settings={settings} onEdit={onEdit} />

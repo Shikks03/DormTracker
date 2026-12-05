@@ -15,6 +15,7 @@ export default function App() {
   const settings = useSettings();
   const [tab, setTab] = useState<Tab>('calendar');
   const [editing, setEditing] = useState<Reading | null>(null);
+  const [addDate, setAddDate] = useState<string | null>(null);
   const periods = useMemo(() => buildPeriods(readings ?? []), [readings]);
 
   const missingTemps = readings?.filter((r) => r.outdoorAvg === null).length ?? 0;
@@ -33,10 +34,17 @@ export default function App() {
 
   const go = (t: Tab) => {
     setEditing(null);
+    setAddDate(null);
     setTab(t);
   };
   const startEdit = (r: Reading) => {
     setEditing(r);
+    setAddDate(null);
+    setTab('add');
+  };
+  const startAdd = (date: string) => {
+    setEditing(null);
+    setAddDate(date);
     setTab('add');
   };
 
@@ -48,9 +56,9 @@ export default function App() {
           <button className="btn" onClick={() => go('settings')}>Back up</button>
         </div>
       )}
-      {tab === 'calendar' && <CalendarView readings={readings} periods={periods} settings={settings} onEdit={startEdit} />}
+      {tab === 'calendar' && <CalendarView readings={readings} periods={periods} settings={settings} onEdit={startEdit} onAdd={startAdd} />}
       {tab === 'add' && (
-        <AddReading key={editing?.id ?? 'new'} readings={readings} settings={settings} editing={editing} onDone={() => go('calendar')} />
+        <AddReading key={editing?.id ?? addDate ?? 'new'} readings={readings} settings={settings} editing={editing} initialDate={addDate} onDone={() => go('calendar')} />
       )}
       {tab === 'findings' && <FindingsView periods={periods} settings={settings} />}
       {tab === 'settings' && <SettingsView readings={readings} settings={settings} />}

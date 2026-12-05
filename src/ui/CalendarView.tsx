@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { addMonths, dateKey, daysInMonth, monthOf, parseKey } from '../domain/dates';
 import { formatMoney } from '../domain/money';
 import { periodsByDate, type Period } from '../domain/periods';
+import { ribbonSegments } from '../domain/ribbons';
 import type { Reading, Settings } from '../domain/types';
 import { DaySheet } from './DaySheet';
 
@@ -10,12 +11,13 @@ interface Props {
   periods: Period[];
   settings: Settings;
   onEdit: (r: Reading) => void;
+  onAdd: (date: string) => void;
 }
 
 // 2024-01-01 was a Monday.
 const DOW = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'narrow' }));
 
-export function CalendarView({ readings, periods, settings, onEdit }: Props) {
+export function CalendarView({ readings, periods, settings, onEdit, onAdd }: Props) {
   const today = dateKey(new Date());
   const [month, setMonth] = useState(monthOf(today));
   const [open, setOpen] = useState<string | null>(null);
@@ -27,13 +29,11 @@ export function CalendarView({ readings, periods, settings, onEdit }: Props) {
     return m;
   }, [byDate]);
   const readingDates = useMemo(() => new Set(readings.map((r) => dateKey(new Date(r.takenAt)))), [readings]);
-  const values = [...share.values()];
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
 
   const first = parseKey(`${month}-01`);
   const lead = (first.getDay() + 6) % 7;
   const days = Array.from({ length: daysInMonth(month) }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+  const ribbons = useMemo(() => ribbonSegments(periods, month), [periods, month]);
   const used = days.filter((d) => share.has(d));
   const total = used.reduce((a, d) => a + (share.get(d) ?? 0), 0);
   const avg = used.length ? total / used.length : 0;
@@ -51,22 +51,44 @@ export function CalendarView({ readings, periods, settings, onEdit }: Props) {
         <div className="stat"><small>Cost</small><b>{settings.pricePerKWh > 0 ? formatMoney(total * settings.pricePerKWh, settings.currency) : '—'}</b></div>
       </div>
       <div className="cal-grid">
-        {DOW.map((d, i) => <div key={i} className="cal-dow">{d}</div>)}
-        {Array.from({ length: lead }, (_, i) => <div key={`lead${i}`} />)}
-        {days.map((d) => {
+        {DOW.map((d, i) => <div key={i} className="cal-dow" style={{ gridRow: 1, gridColumn: i + 1 }}>{d}</div>)}
+        {days.map((d, i) => {
           const v = share.get(d);
           const ps = byDate.get(d) ?? [];
-          const t = v === undefined ? 0 : hi > lo ? (v - lo) / (hi - lo) : 0.5;
           const sp = ps.find((p) => p.end.acSetpoint !== null)?.end.acSetpoint;
-          const cls = ['cal-cell', d === today && 'today', ps.some((p) => p.nights > 1) && 'span'].filter(Boolean).join(' ');
-          const style = v === undefined ? undefined : { background: `color-mix(in srgb, var(--heat-hi) ${Math.round(12 + t * 68)}%, var(--heat-lo))` };
+          const cls = ['cal-cell', d === today && 'today'].filter(Boolean).join(' ');
+          const pos = lead + i;
           const label = `${d}${v !== undefined ? `, ${v.toFixed(2)} kWh` : ''}`;
           return (
-            <button key={d} className={cls} style={style} onClick={() => setOpen(d)} aria-label={label}>
-              <span className="d">{Number(d.slice(8))}</span>
+            <button key={d} className={cls} style={{ gridRow: Math.floor(pos / 7) + 2, gridColumn: (pos % 7) + 1 }} onClick={() => setOpen(d)} aria-label={label}>
+              <span className="top">
+                <span className="d">{Number(d.slice(8))}</span>
+                <span className="sp">{sp != null ? `${sp}°` : ''}</span>
+              </span>
               {v !== undefined ? <span className="k">{v.toFixed(2)}</span> : readingDates.has(d) ? <span className="dot" /> : <span />}
-              <span className="sp">{sp != null ? `${sp}°` : ''}</span>
             </button>
+          );
+        })}
+        {ribbons.map((s) => {
+          const c0 = Math.floor(s.x0 + 1e-9);
+          const c1 = Math.ceil(s.x1 - 1e-9) - 1;
+          const span = c1 - c0 + 1;
+          const wide = s.x1 - s.x0 >= 2;
+          const cls = ['ribbon', s.nights > 1 && 'multi', !s.capStart && 'cont-start', !s.capEnd && 'cont-end'].filter(Boolean).join(' ');
+          const label = `${s.nights > 1 ? `${s.nights} nights` : 'Night'} ending ${s.endDate}: ${s.kWh.toFixed(2)} kWh`;
+          return (
+            <div key={`${s.id}-${s.row}`} className="ribbon-slot" style={{ gridRow: s.row + 2, gridColumn: `${c0 + 1} / ${c1 + 2}` }}>
+              <button
+                className={cls}
+                style={{ left: `${((s.x0 - c0) / span) * 100}%`, width: `${((s.x1 - s.x0) / span) * 100}%`, height: 12 + s.t * 12 }}
+                onClick={() => setOpen(s.endDate)}
+                aria-label={label}
+              >
+                <span>{s.capStart ? '☾' : ''}</span>
+                {wide && s.nights > 1 && <span className="n">{s.nights} nights</span>}
+                <span>{s.capEnd ? '☀' : ''}</span>
+              </button>
+            </div>
           );
         })}
       </div>
@@ -84,6 +106,7 @@ export function CalendarView({ readings, periods, settings, onEdit }: Props) {
           periods={byDate.get(open) ?? []}
           readings={readings.filter((r) => dateKey(new Date(r.takenAt)) === open)}
           settings={settings}
+          onAdd={() => onAdd(open)}
           onClose={() => setOpen(null)}
           onEdit={(r) => {
             setOpen(null);
