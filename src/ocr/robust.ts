@@ -94,12 +94,44 @@ function reframe(box: Crop, fromDeg: number, toDeg: number, rho: number): Crop {
 }
 
 interface Tally {
-  text: string;
   own: number;
-  support: number;
   angle: number;
   crop: Crop;
 }
+
+/** Picks the winner from own-vote counts per all-digit read.
+ *  A clipped box drops the cut-off leading/trailing digit and still decodes ("5.68" for "5.688"), so a
+ *  read also gains the votes of shorter reads that are a prefix or suffix of it. It must have real votes
+ *  of its own, and must be at least as strong as every other such read that could absorb the same one. */
+export function tallyVotes(own: Map<string, number>, total: number): ReadResult {
+  const entries = [...own].map(([text, n]) => ({ text, own: n, support: n }));
+  const valid = entries.reduce((s, e) => s + e.own, 0);
+  const top = entries.reduce((m, e) => Math.max(m, e.own), 0);
+  const eligible = (e: { own: number }) => e.own >= Math.max(2, 0.3 * top);
+  const truncates = (short: string, long: string) => short !== long && (long.startsWith(short) || long.endsWith(short));
+  for (const t of entries) {
+    if (!eligible(t)) continue;
+    for (const o of entries) {
+      if (!truncates(o.text, t.text)) continue;
+      const rivals = entries.filter((r) => r !== t && eligible(r) && truncates(o.text, r.text));
+      if (rivals.every((r) => t.own >= r.own)) t.support += o.own;
+    }
+  }
+  const ranked = [...entries].sort((a, b) => b.support - a.support || b.own - a.own);
+  const first = ranked[0];
+  const rival = first && ranked.find((t) => t !== first && !truncates(t.text, first.text));
+  const uncertain =
+    !first ||
+    first.support / valid < 0.4 ||
+    (rival !== undefined && (rival.support === first.support || rival.own >= 0.6 * first.own));
+  return {
+    value: first?.text ?? null,
+    candidates: ranked.slice(0, 3).map((t) => ({ text: t.text, votes: t.support })),
+    total,
+    uncertain,
+  };
+}
+
 
 /** Auto-levels the residual tilt, then pools votes over a few angles and frames around the box. */
 export function readMeterRobust(getGray: GrayAt, baseAngle: number, crop: Crop): RobustResult {
@@ -134,34 +166,12 @@ export function readMeterRobust(getGray: GrayAt, baseAngle: number, crop: Crop):
         if (!/^\d+(\.\d+)?$/.test(text)) continue;
         const v = votes.get(text);
         if (v) v.own++;
-        else votes.set(text, { text, own: 1, support: 0, angle, crop: sub });
+        else votes.set(text, { own: 1, angle, crop: sub });
       }
     }
   }
 
-  // A clipped box drops the cut-off digit and still decodes, so truncated reads ("5.68" for "5.688")
-  // are common. A read therefore also gains the votes of every shorter read nested inside it, provided
-  // it has real votes of its own.
-  const tallies = [...votes.values()].sort((a, b) => b.own - a.own);
-  const valid = tallies.reduce((n, t) => n + t.own, 0);
-  const top = tallies[0]?.own ?? 0;
-  for (const t of tallies) {
-    t.support = t.own;
-    if (t.own >= Math.max(2, 0.3 * top)) for (const o of tallies) if (o !== t && t.text.includes(o.text)) t.support += o.own;
-  }
-  const ranked = [...tallies].sort((a, b) => b.support - a.support || b.own - a.own);
-  const first = ranked[0];
-  const rival = first && ranked.find((t) => t !== first && !first.text.includes(t.text));
-  const uncertain =
-    !first ||
-    first.support / valid < 0.4 ||
-    (rival !== undefined && (rival.support === first.support || rival.own >= 0.6 * first.own));
-  return {
-    value: first?.text ?? null,
-    candidates: ranked.slice(0, 3).map((t) => ({ text: t.text, votes: t.support })),
-    total,
-    uncertain,
-    angle: first?.angle ?? level,
-    crop: first?.crop ?? crop,
-  };
+  const result = tallyVotes(new Map([...votes].map(([text, v]) => [text, v.own])), total);
+  const winner = result.value === null ? undefined : votes.get(result.value);
+  return { ...result, angle: winner?.angle ?? level, crop: winner?.crop ?? crop };
 }
