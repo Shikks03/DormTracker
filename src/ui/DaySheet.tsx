@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { deleteReading } from '../data/db';
+import { acHours } from '../domain/acHours';
 import { formatDateTime, parseKey } from '../domain/dates';
 import { formatMoney } from '../domain/money';
 import type { Period } from '../domain/periods';
@@ -58,6 +59,7 @@ export function DaySheet({ date, periods, readings, settings, onClose, onAdd, on
 
 function PeriodCard({ p, settings, onEdit }: { p: Period; settings: Settings; onEdit: (r: Reading) => void }) {
   const thumb = useObjectUrl(p.end.photoThumb);
+  const hours = acHours(p.end.acFrom, p.end.acUntil);
   return (
     <div className="card">
       {thumb && <img className="thumb" src={thumb} alt="Meter photo for the closing reading" />}
@@ -74,6 +76,14 @@ function PeriodCard({ p, settings, onEdit }: { p: Period; settings: Settings; on
         <dd>{p.hours.toFixed(1)} h</dd>
         <dt>AC setting</dt>
         <dd>{p.end.acSetpoint !== null ? `${p.end.acSetpoint}°C` : '—'}</dd>
+        {hours !== null && (
+          <>
+            <dt>AC on</dt>
+            <dd>{p.end.acFrom} → {p.end.acUntil} · {hours.toFixed(2)} h{p.nights > 1 ? '/night' : ''}</dd>
+            <dt>kWh / AC hour</dt>
+            <dd>{(p.perNight / hours).toFixed(3)}</dd>
+          </>
+        )}
         <dt>Outdoor</dt>
         <dd>
           {p.end.outdoorAvg !== null

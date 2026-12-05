@@ -50,3 +50,7 @@ ribbonSegments(periods: Period[], month: string): RibbonSegment[]
 ## Testing
 
 Unit tests: `ribbonSegments` (single night, multi-night, same-day close, row wrap, month clipping, height scaling) and `morningOf`. The drawing is checked by running the app, not unit-tested.
+
+## Addendum: AC on/off times
+
+Readings get optional `acFrom` / `acUntil` (HH:MM, nightly clock times). The confirm screen has two time inputs (defaulting to the last reading's values), saved only when both are set. `acHours(from, until)` handles crossing midnight (equal times = 24 h). The day sheet shows "AC on 22:30 → 06:45 · 8.25 h" and **kWh / AC hour** (`perNight / hours`). The ribbon and findings are unchanged. Older readings and backups without the fields still load.

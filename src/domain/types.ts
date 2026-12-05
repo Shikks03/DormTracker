@@ -3,6 +3,8 @@ export interface Reading {
   takenAt: string; // ISO timestamp
   kWh: number; // cumulative meter value
   acSetpoint: number | null; // °C
+  acFrom?: string | null; // HH:MM the AC went on (nightly clock time); absent on older readings
+  acUntil?: string | null; // HH:MM the AC went off
   outdoorAvg: number | null; // °C over the period this reading closes
   outdoorMax: number | null;
   photoThumb: Blob | null;

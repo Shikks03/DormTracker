@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { clearTempsAfter, newId, saveReading } from '../../data/db';
 import { fromLocalInput, toLocalInput } from '../../domain/dates';
+import { acHours } from '../../domain/acHours';
 import { previousReading } from '../../domain/periods';
 import type { Reading, Settings } from '../../domain/types';
 import { thumbnail } from '../../ocr/canvas';
@@ -28,6 +29,9 @@ export function ConfirmStep({ readings, editing, ocr, photo, cropPreview, takenA
   const [kwh, setKwh] = useState(editing ? String(editing.kWh) : parsed.kWh !== null ? String(parsed.kWh) : '');
   const [when, setWhen] = useState(toLocalInput(editing?.takenAt ?? takenAt));
   const [setpoint, setSetpoint] = useState(editing ? (editing.acSetpoint?.toString() ?? '') : (lastSetpoint?.toString() ?? ''));
+  const lastTimes = useMemo(() => [...readings].reverse().find((r) => r.acFrom && r.acUntil), [readings]);
+  const [acFrom, setAcFrom] = useState(editing ? (editing.acFrom ?? '') : (lastTimes?.acFrom ?? ''));
+  const [acUntil, setAcUntil] = useState(editing ? (editing.acUntil ?? '') : (lastTimes?.acUntil ?? ''));
   const [note, setNote] = useState(editing?.note ?? '');
   const [isReset, setIsReset] = useState(editing?.isReset ?? false);
   const [saving, setSaving] = useState(false);
@@ -55,6 +59,8 @@ export function ConfirmStep({ readings, editing, ocr, photo, cropPreview, takenA
       takenAt: takenAtISO,
       kWh: value,
       acSetpoint: setpoint.trim() === '' ? null : Number(setpoint.replace(',', '.')),
+      acFrom: acFrom && acUntil ? acFrom : null,
+      acUntil: acFrom && acUntil ? acUntil : null,
       outdoorAvg: timeChanged ? null : (editing?.outdoorAvg ?? null),
       outdoorMax: timeChanged ? null : (editing?.outdoorMax ?? null),
       photoThumb: photo ? await thumbnail(photo) : (editing?.photoThumb ?? null),
@@ -121,6 +127,18 @@ export function ConfirmStep({ readings, editing, ocr, photo, cropPreview, takenA
         <span>AC thermostat setting (°C)</span>
         <input type="number" inputMode="decimal" step="0.5" min="10" max="35" value={setpoint} onChange={(e) => setSetpoint(e.target.value)} placeholder="e.g. 24" />
       </label>
+      <div className="row">
+        <label className="field grow">
+          <span>AC on from</span>
+          <input type="time" value={acFrom} onChange={(e) => setAcFrom(e.target.value)} />
+        </label>
+        <label className="field grow">
+          <span>until</span>
+          <input type="time" value={acUntil} onChange={(e) => setAcUntil(e.target.value)} />
+        </label>
+      </div>
+      {acHours(acFrom, acUntil) !== null && <p className="muted">AC ran <b className="num">{acHours(acFrom, acUntil)!.toFixed(2)} h</b> a night</p>}
+      {(acFrom === '') !== (acUntil === '') && <p className="muted">Fill in both times to record the hours.</p>}
       <label className="field">
         <span>Note (optional)</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. fan mode, window open" />
