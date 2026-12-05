@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { Crop } from '../../domain/types';
+import { normalizeAngle, rotateQuarter, splitAngle } from '../../ocr/angle';
 import { grayCrop, inkToCanvas, rotateCanvas } from '../../ocr/canvas';
 import { decodeSevenSegment } from '../../ocr/segments';
 import { adaptiveThreshold } from '../../ocr/threshold';
@@ -21,6 +22,7 @@ export function CropStep({ photo, angle, crop, onChange, onUse, onBack }: Props)
   const prevRef = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ mode: 'move' | 'resize'; x: number; y: number; start: Crop } | null>(null);
   const [reading, setReading] = useState('…');
+  const { quarter, tilt } = splitAngle(angle);
 
   useEffect(() => {
     const r = rotateCanvas(photo, angle);
@@ -69,7 +71,7 @@ export function CropStep({ photo, angle, crop, onChange, onUse, onBack }: Props)
   return (
     <div className="stack">
       <h1>Frame the kWh number</h1>
-      <p className="muted">Use the slider to level the display, then fit the box around the big number with a little margin on every side. This framing is remembered for next time.</p>
+      <p className="muted">Turn the photo with the 90° buttons, use the slider to level the display, then fit the box around the big number with a little margin on every side. This framing is remembered for next time.</p>
       <div className="crop-wrap" ref={wrapRef} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <canvas ref={viewRef} />
         <div
@@ -80,10 +82,14 @@ export function CropStep({ photo, angle, crop, onChange, onUse, onBack }: Props)
           <div className="crop-handle" onPointerDown={down('resize')} aria-label="Resize box" />
         </div>
       </div>
-      <label className="field">
-        <span>Tilt {angle.toFixed(1)}°</span>
-        <input type="range" min={-45} max={45} step={0.5} value={angle} onChange={(e) => onChange(Number(e.target.value), crop)} />
-      </label>
+      <div className="field">
+        <span id="rot-label" className="muted">Rotation {quarter}° · Tilt {tilt.toFixed(1)}°</span>
+        <div className="row">
+          <button type="button" className="btn" aria-label="Rotate 90 degrees anticlockwise" onClick={() => onChange(rotateQuarter(angle, -1), crop)}>⟲ 90°</button>
+          <input className="grow" type="range" aria-labelledby="rot-label" min={-45} max={45} step={0.5} value={tilt} onChange={(e) => onChange(normalizeAngle(quarter + Number(e.target.value)), crop)} />
+          <button type="button" className="btn" aria-label="Rotate 90 degrees clockwise" onClick={() => onChange(rotateQuarter(angle, 1), crop)}>⟳ 90°</button>
+        </div>
+      </div>
       <div className="card preview">
         <canvas ref={prevRef} />
         <div>
