@@ -13,18 +13,19 @@ interface Props {
   editing: Reading | null;
   ocr: ReadResult | null;
   photo: HTMLCanvasElement | null;
+  cropPreview?: string;
   takenAt: string;
   onDone: () => void;
   onRetake?: () => void;
 }
 
-export function ConfirmStep({ readings, editing, ocr, photo, takenAt, onDone, onRetake }: Props) {
+export function ConfirmStep({ readings, editing, ocr, photo, cropPreview, takenAt, onDone, onRetake }: Props) {
   // The previous reading is needed up front to pick the decimal position (X.XXX vs XX.XX).
   const initialPrevKWh = useMemo(() => previousReading(readings, takenAt, editing?.id)?.kWh ?? null, [readings, takenAt, editing]);
   const parsed = useMemo(() => parseMeterText(ocr?.value ?? null, initialPrevKWh), [ocr, initialPrevKWh]);
   const lastSetpoint = useMemo(() => [...readings].reverse().find((r) => r.acSetpoint !== null)?.acSetpoint ?? null, [readings]);
 
-  const [kwh, setKwh] = useState(editing ? String(editing.kWh) : parsed.kWh !== null ? parsed.kWh.toFixed(3) : '');
+  const [kwh, setKwh] = useState(editing ? String(editing.kWh) : parsed.kWh !== null ? String(parsed.kWh) : '');
   const [when, setWhen] = useState(toLocalInput(editing?.takenAt ?? takenAt));
   const [setpoint, setSetpoint] = useState(editing ? (editing.acSetpoint?.toString() ?? '') : (lastSetpoint?.toString() ?? ''));
   const [note, setNote] = useState(editing?.note ?? '');
@@ -71,6 +72,7 @@ export function ConfirmStep({ readings, editing, ocr, photo, takenAt, onDone, on
   return (
     <div className="stack">
       <h1>{editing ? 'Edit reading' : 'Confirm reading'}</h1>
+      {!editing && cropPreview && <img className="crop-preview" src={cropPreview} alt="Framed meter display" />}
       <label className="field">
         <span>Meter reading (kWh)</span>
         <input
@@ -91,7 +93,7 @@ export function ConfirmStep({ readings, editing, ocr, photo, takenAt, onDone, on
                 className="chip"
                 onClick={() => {
                   const v = parseMeterText(c.text, prev?.kWh ?? null).kWh;
-                  if (v !== null) setKwh(v.toFixed(3));
+                  if (v !== null) setKwh(String(v));
                 }}
               >
                 {c.text} <small>×{c.votes}</small>

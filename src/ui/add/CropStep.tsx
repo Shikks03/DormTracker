@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, type PointerEvent } from 'react';
 import type { Crop } from '../../domain/types';
 import { normalizeAngle, rotateQuarter, splitAngle } from '../../ocr/angle';
 import { grayCrop, inkToCanvas, rotateCanvas } from '../../ocr/canvas';
-import { decodeSevenSegment } from '../../ocr/segments';
 import { adaptiveThreshold } from '../../ocr/threshold';
 
 interface Props {
@@ -21,7 +20,6 @@ export function CropStep({ photo, angle, crop, onChange, onUse, onBack }: Props)
   const viewRef = useRef<HTMLCanvasElement>(null);
   const prevRef = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ mode: 'move' | 'resize'; x: number; y: number; start: Crop } | null>(null);
-  const [reading, setReading] = useState('…');
   const { quarter, tilt } = splitAngle(angle);
 
   useEffect(() => {
@@ -41,7 +39,6 @@ export function CropStep({ photo, angle, crop, onChange, onUse, onBack }: Props)
       p.width = out.width;
       p.height = out.height;
       p.getContext('2d')!.drawImage(out, 0, 0);
-      setReading(decodeSevenSegment(ink, g.width, g.height).text || '—');
     }, 120);
     return () => clearTimeout(t);
   }, [photo, angle, crop]);
@@ -92,10 +89,7 @@ export function CropStep({ photo, angle, crop, onChange, onUse, onBack }: Props)
       </div>
       <div className="card preview">
         <canvas ref={prevRef} />
-        <div>
-          <small className="muted">Reads as</small>
-          <div className="read">{reading}</div>
-        </div>
+        <small className="muted">What the reader sees: the big digits should look solid black.</small>
       </div>
       <div className="row">
         <button className="btn grow" onClick={onBack}>Back</button>

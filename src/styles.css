@@ -85,9 +85,10 @@ input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; accent-color:
 .crop-wrap canvas { display: block; width: 100%; height: auto; }
 .crop-box { position: absolute; border: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5); border-radius: 4px; cursor: move; touch-action: none; }
 .crop-handle { position: absolute; right: -16px; bottom: -16px; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; cursor: nwse-resize; touch-action: none; }
-.preview { display: flex; gap: 12px; align-items: center; }
-.preview canvas { height: 48px; width: auto; max-width: 60%; background: #fff; border-radius: 6px; border: 1px solid var(--border); }
-.preview .read { font-family: var(--mono); font-size: 1.5rem; font-weight: 700; }
+.preview { display: flex; flex-direction: column; gap: 8px; }
+.preview canvas { display: block; width: auto; max-width: 100%; height: 64px; object-fit: contain; align-self: flex-start; background: #fff; border-radius: 6px; border: 1px solid var(--border); }
+.tips { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.crop-preview { display: block; width: 100%; height: auto; background: #fff; border-radius: var(--radius); border: 1px solid var(--border); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .chip { appearance: none; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 999px; padding: 6px 12px; font: 600 0.95rem var(--mono); cursor: pointer; min-height: 36px; }
 .finding .basis { font-size: 0.75rem; color: var(--muted); margin-top: 8px; }

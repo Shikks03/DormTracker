@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { saveSettings } from '../../data/db';
 import type { Crop, Reading, Settings } from '../../domain/types';
-import { loadPhoto, makeGrayAt } from '../../ocr/canvas';
+import { loadPhoto, makeGrayAt, rotateCanvas } from '../../ocr/canvas';
 import { readMeterRobust } from '../../ocr/robust';
 import type { ReadResult } from '../../ocr/vote';
 import { ConfirmStep } from './ConfirmStep';
@@ -16,14 +16,35 @@ interface Props {
 
 type Step = 'capture' | 'crop' | 'reading' | 'confirm';
 
+const PREVIEW_MAX_W = 720;
+
+/** Colour (not binarized) image of the framed region, rotated as the user chose, as an object URL. */
+async function framedPreview(photo: HTMLCanvasElement, angle: number, crop: Crop): Promise<string | undefined> {
+  const r = rotateCanvas(photo, angle);
+  const sw = Math.max(1, crop.w * r.width);
+  const sh = Math.max(1, crop.h * r.height);
+  const scale = Math.min(1, PREVIEW_MAX_W / sw);
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(sw * scale));
+  out.height = Math.max(1, Math.round(sh * scale));
+  out.getContext('2d')!.drawImage(r, crop.x * r.width, crop.y * r.height, sw, sh, 0, 0, out.width, out.height);
+  r.width = r.height = 0;
+  const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, 'image/jpeg', 0.9));
+  out.width = out.height = 0;
+  return blob ? URL.createObjectURL(blob) : undefined;
+}
+
 export function AddReading({ readings, settings, editing, onDone }: Props) {
   const [step, setStep] = useState<Step>(editing ? 'confirm' : 'capture');
   const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null);
   const [angle, setAngle] = useState(settings.ocr.angle);
   const [crop, setCrop] = useState<Crop>(settings.ocr.crop);
   const [ocr, setOcr] = useState<ReadResult | null>(null);
+  const [cropPreview, setCropPreview] = useState<string | undefined>();
   const [error, setError] = useState('');
   const takenAt = useRef(new Date().toISOString());
+
+  useEffect(() => () => { if (cropPreview) URL.revokeObjectURL(cropPreview); }, [cropPreview]);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -54,6 +75,11 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
     } finally {
       dispose();
     }
+    try {
+      setCropPreview(await framedPreview(photo, angle, crop));
+    } catch {
+      setCropPreview(undefined);
+    }
     setStep('confirm');
   };
 
@@ -61,7 +87,11 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
     return (
       <div className="stack">
         <h1>New reading</h1>
-        <p className="muted">Photograph the submeter straight on, close enough that the kWh number fills a good part of the frame.</p>
+        <ul className="tips muted">
+          <li>Hold the phone upright, straight in front of the display.</li>
+          <li>Get close: the kWh number should fill about a third of the photo's width.</li>
+          <li>Light the display evenly and avoid glare (turn on a room light; flash often glares).</li>
+        </ul>
         <label className="btn primary block">
           Take photo
           <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const el = e.currentTarget; void onFile(el.files?.[0]).finally(() => { el.value = ""; }); }} />
@@ -101,6 +131,7 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
       editing={editing}
       ocr={ocr}
       photo={photo}
+      cropPreview={cropPreview}
       takenAt={takenAt.current}
       onDone={onDone}
       onRetake={editing ? undefined : () => setStep('capture')}
