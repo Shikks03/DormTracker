@@ -46,6 +46,15 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
 
   useEffect(() => () => { if (cropPreview) URL.revokeObjectURL(cropPreview); }, [cropPreview]);
 
+  /** Drops the photo and everything derived from it, then moves to `next`. */
+  const resetTo = (next: Step) => {
+    if (photo) photo.width = photo.height = 0;
+    setPhoto(null);
+    setOcr(null);
+    setCropPreview(undefined); // the effect above revokes the old object URL
+    setStep(next);
+  };
+
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setError('');
@@ -100,7 +109,7 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
           Choose from gallery
           <input type="file" accept="image/*" hidden onChange={(e) => { const el = e.currentTarget; void onFile(el.files?.[0]).finally(() => { el.value = ""; }); }} />
         </label>
-        <button className="btn block" onClick={() => setStep('confirm')}>Enter manually</button>
+        <button className="btn block" onClick={() => resetTo('confirm')}>Enter manually</button>
         {error && <p className="flag">{error}</p>}
       </div>
     );
@@ -117,7 +126,7 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
           setCrop(c);
         }}
         onUse={() => void runOcr()}
-        onBack={() => setStep('capture')}
+        onBack={() => resetTo('capture')}
       />
     );
   }
@@ -134,7 +143,7 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
       cropPreview={cropPreview}
       takenAt={takenAt.current}
       onDone={onDone}
-      onRetake={editing ? undefined : () => setStep('capture')}
+      onRetake={editing ? undefined : () => resetTo('capture')}
     />
   );
 }
