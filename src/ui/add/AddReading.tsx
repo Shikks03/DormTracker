@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { saveSettings } from '../../data/db';
 import type { Crop, Reading, Settings } from '../../domain/types';
-import { grayCrop, loadPhoto } from '../../ocr/canvas';
-import { readMeter, type ReadResult } from '../../ocr/vote';
+import { loadPhoto, makeGrayAt } from '../../ocr/canvas';
+import { readMeterRobust } from '../../ocr/robust';
+import type { ReadResult } from '../../ocr/vote';
 import { ConfirmStep } from './ConfirmStep';
 import { CropStep } from './CropStep';
 
@@ -45,10 +46,13 @@ export function AddReading({ readings, settings, editing, onDone }: Props) {
       /* remembering the framing is optional */
     }
     await new Promise((r) => setTimeout(r, 30)); // let "Reading…" paint before the CPU-heavy vote
+    const { grayAt, dispose } = makeGrayAt(photo);
     try {
-      setOcr(readMeter((a) => grayCrop(photo, a, crop), angle));
+      setOcr(readMeterRobust(grayAt, angle, crop));
     } catch {
       setOcr(null); // manual entry on the confirm screen
+    } finally {
+      dispose();
     }
     setStep('confirm');
   };

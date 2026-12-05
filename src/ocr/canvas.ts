@@ -35,9 +35,8 @@ export function rotateCanvas(src: HTMLCanvasElement, angleDeg: number): HTMLCanv
   return c;
 }
 
-/** Rotated, cropped (normalized to the rotated image), grayscale crop scaled to targetH. */
-export function grayCrop(src: HTMLCanvasElement, angleDeg: number, crop: Crop, targetH = 200): GrayImage {
-  const r = rotateCanvas(src, angleDeg);
+/** Crops (normalized to r), converts to grayscale and scales to targetH. Does not free r. */
+function grayOf(r: HTMLCanvasElement, crop: Crop, targetH: number): GrayImage {
   const sw = Math.max(1, crop.w * r.width);
   const sh = Math.max(1, crop.h * r.height);
   const out = canvas((sw / sh) * targetH, targetH);
@@ -49,9 +48,48 @@ export function grayCrop(src: HTMLCanvasElement, angleDeg: number, crop: Crop, t
   const data = new Uint8Array(out.width * out.height);
   for (let i = 0; i < data.length; i++) data[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
   const result = { data, width: out.width, height: out.height };
-  r.width = r.height = 0; // free canvas memory (iOS Safari)
   out.width = out.height = 0;
   return result;
+}
+
+/** Rotated, cropped (normalized to the rotated image), grayscale crop scaled to targetH. */
+export function grayCrop(src: HTMLCanvasElement, angleDeg: number, crop: Crop, targetH = 200): GrayImage {
+  const r = rotateCanvas(src, angleDeg);
+  const result = grayOf(r, crop, targetH);
+  r.width = r.height = 0; // free canvas memory (iOS Safari)
+  return result;
+}
+
+const ROTATION_CACHE = 4; // rotated canvases are large; iOS Safari has a tight canvas memory budget
+
+/** Like grayCrop, but keeps the most recently used rotations so repeated crops at one angle rotate
+ *  once. Call dispose() when done to free the canvases. */
+export function makeGrayAt(photo: HTMLCanvasElement): { grayAt: (angleDeg: number, crop: Crop) => GrayImage; dispose(): void } {
+  const rotated = new Map<number, HTMLCanvasElement>();
+  const free = (c: HTMLCanvasElement) => {
+    c.width = c.height = 0;
+  };
+  return {
+    grayAt(angleDeg, crop) {
+      let r = rotated.get(angleDeg);
+      if (r) {
+        rotated.delete(angleDeg); // refresh recency
+      } else {
+        r = rotateCanvas(photo, angleDeg);
+        if (rotated.size >= ROTATION_CACHE) {
+          const oldest = rotated.keys().next().value as number;
+          free(rotated.get(oldest)!);
+          rotated.delete(oldest);
+        }
+      }
+      rotated.set(angleDeg, r);
+      return grayOf(r, crop, 200);
+    },
+    dispose() {
+      rotated.forEach(free);
+      rotated.clear();
+    },
+  };
 }
 
 export function inkToCanvas(ink: Uint8Array, w: number, h: number): HTMLCanvasElement {
