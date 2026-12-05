@@ -16,6 +16,29 @@ describe('parseMeterText', () => {
   });
 });
 
+describe('parseMeterText with a previous reading', () => {
+  it('picks XX.XX when the previous reading says so', () => {
+    expect(parseMeterText('1095', 5.688)).toEqual({ kWh: 10.95, decimalInserted: true });
+  });
+
+  it('keeps X.XXX without a previous reading', () => {
+    expect(parseMeterText('1095')).toEqual({ kWh: 1.095, decimalInserted: true });
+    expect(parseMeterText('1095', null)).toEqual({ kWh: 1.095, decimalInserted: true });
+  });
+
+  it('prefers the smallest candidate at or above the previous reading', () => {
+    expect(parseMeterText('5712', 5.688)).toEqual({ kWh: 5.712, decimalInserted: true });
+  });
+
+  it('can pick XXX.X for large previous readings', () => {
+    expect(parseMeterText('1002', 99.5)).toEqual({ kWh: 100.2, decimalInserted: true });
+  });
+
+  it('picks the closest candidate when none reaches the previous reading', () => {
+    expect(parseMeterText('1234', 5000)).toEqual({ kWh: 123.4, decimalInserted: true });
+  });
+});
+
 describe('checkPlausibility', () => {
   const prev = { kWh: 5, takenAt: '2026-12-03T00:00:00.000Z' };
   const next = '2026-12-04T00:00:00.000Z';

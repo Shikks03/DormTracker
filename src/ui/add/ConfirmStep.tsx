@@ -19,7 +19,9 @@ interface Props {
 }
 
 export function ConfirmStep({ readings, editing, ocr, photo, takenAt, onDone, onRetake }: Props) {
-  const parsed = useMemo(() => parseMeterText(ocr?.value ?? null), [ocr]);
+  // The previous reading is needed up front to pick the decimal position (X.XXX vs XX.XX).
+  const initialPrevKWh = useMemo(() => previousReading(readings, takenAt, editing?.id)?.kWh ?? null, [readings, takenAt, editing]);
+  const parsed = useMemo(() => parseMeterText(ocr?.value ?? null, initialPrevKWh), [ocr, initialPrevKWh]);
   const lastSetpoint = useMemo(() => [...readings].reverse().find((r) => r.acSetpoint !== null)?.acSetpoint ?? null, [readings]);
 
   const [kwh, setKwh] = useState(editing ? String(editing.kWh) : parsed.kWh !== null ? parsed.kWh.toFixed(3) : '');
@@ -88,7 +90,7 @@ export function ConfirmStep({ readings, editing, ocr, photo, takenAt, onDone, on
                 key={c.text}
                 className="chip"
                 onClick={() => {
-                  const v = parseMeterText(c.text).kWh;
+                  const v = parseMeterText(c.text, prev?.kWh ?? null).kWh;
                   if (v !== null) setKwh(v.toFixed(3));
                 }}
               >
