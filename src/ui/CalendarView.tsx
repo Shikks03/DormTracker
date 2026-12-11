@@ -4,6 +4,7 @@ import { formatMoney } from '../domain/money';
 import type { Observation } from '../domain/observations';
 import { periodsByDate, type Period } from '../domain/periods';
 import { ribbonSegments } from '../domain/ribbons';
+import { periodSetpoint } from '../domain/sessions';
 import type { AcSession, Reading, Settings } from '../domain/types';
 import { AcCard } from './AcCard';
 import { DaySheet } from './DaySheet';
@@ -61,7 +62,7 @@ export function CalendarView({ readings, periods, sessions, observations, settin
         {days.map((d, i) => {
           const v = share.get(d);
           const ps = byDate.get(d) ?? [];
-          const sp = ps.find((p) => p.end.acSetpoint !== null)?.end.acSetpoint;
+          const sp = ps.map((p) => periodSetpoint(p, sessions)).find((x) => x !== null);
           const cls = ['cal-cell', d === today && 'today'].filter(Boolean).join(' ');
           const pos = lead + i;
           const label = `${d}${v !== undefined ? `, ${v.toFixed(2)} kWh` : ''}`;
@@ -111,6 +112,8 @@ export function CalendarView({ readings, periods, sessions, observations, settin
           date={open}
           periods={byDate.get(open) ?? []}
           readings={readings.filter((r) => dateKey(new Date(r.takenAt)) === open)}
+          allReadings={readings}
+          sessions={sessions}
           settings={settings}
           onAdd={() => onAdd(open)}
           onClose={() => setOpen(null)}
