@@ -4,18 +4,27 @@ import { Bar, Scatter } from 'react-chartjs-2';
 import { dateKey } from '../domain/dates';
 import { computeFindings, type ChartSpec } from '../domain/findings';
 import { formatMoney } from '../domain/money';
+import { describeExclusions, type Exclusion, type Observation } from '../domain/observations';
 import type { Period } from '../domain/periods';
 import type { Settings } from '../domain/types';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, Tooltip);
 
-export function FindingsView({ periods, settings }: { periods: Period[]; settings: Settings }) {
+interface Props {
+  periods: Period[];
+  observations: Observation[];
+  excluded: Exclusion[];
+  settings: Settings;
+}
+
+export function FindingsView({ periods, observations, excluded, settings }: Props) {
   const findings = useMemo(
-    () => computeFindings(periods, { pricePerKWh: settings.pricePerKWh, currency: settings.currency, today: dateKey(new Date()) }),
-    [periods, settings.pricePerKWh, settings.currency],
+    () => computeFindings(periods, observations, { pricePerKWh: settings.pricePerKWh, currency: settings.currency, today: dateKey(new Date()) }),
+    [periods, observations, settings.pricePerKWh, settings.currency],
   );
   const nights = periods.reduce((a, p) => a + p.nights, 0);
   const kWh = periods.reduce((a, p) => a + p.kWh, 0);
+  const leftOut = describeExclusions(excluded);
 
   return (
     <div>
@@ -25,9 +34,10 @@ export function FindingsView({ periods, settings }: { periods: Period[]; setting
         <div className="stat"><small>Avg / night</small><b>{nights ? `${(kWh / nights).toFixed(2)} kWh` : '—'}</b></div>
         <div className="stat"><small>Total</small><b>{settings.pricePerKWh > 0 ? formatMoney(kWh * settings.pricePerKWh, settings.currency) : `${kWh.toFixed(1)} kWh`}</b></div>
       </div>
+      {leftOut && <p className="muted">{leftOut}. They don't count toward hours, settings and outdoor heat.</p>}
       {findings.length === 0 && (
         <div className="empty">
-          Findings appear as data builds up: at least 3 nights per AC setting to compare settings, and 5 nights with outdoor temperatures for the heat trend.
+          Findings appear as data builds up: 3 readings with AC times for the cost per hour, 3 at each setting to compare settings, and 5 with outdoor temperatures for the heat trend.
           {!settings.location && <><br />Set your location in Settings to get outdoor temperatures.</>}
         </div>
       )}

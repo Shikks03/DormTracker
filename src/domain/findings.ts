@@ -1,4 +1,6 @@
 import type { Period } from './periods';
+import type { Observation } from './observations';
+import { buildModel, MIN_OBSERVATIONS, referenceSetting } from './model';
 import { linearRegression, round } from './stats';
 import { addDays, addMonths, daysInMonth, formatShort, monthOf, parseKey } from './dates';
 import { formatMoney } from './money';
@@ -26,13 +28,12 @@ const sumKWh = (ps: Period[]) => ps.reduce((a, p) => a + p.kWh, 0);
 const avgPerNight = (ps: Period[]) => sumKWh(ps) / sumNights(ps);
 const pctLess = (lo: number, hi: number) => Math.round((1 - lo / hi) * 100);
 
-function groupBy<K>(ps: Period[], key: (p: Period) => K | null): Map<K, Period[]> {
-  const m = new Map<K, Period[]>();
-  for (const p of ps) {
-    const k = key(p);
-    if (k === null) continue;
-    m.set(k, [...(m.get(k) ?? []), p]);
-  }
+const sumObs = (os: Observation[], key: 'nights' | 'kWh' | 'hours') => os.reduce((a, o) => a + o[key], 0);
+const perAcHour = (os: Observation[]) => sumObs(os, 'kWh') / sumObs(os, 'hours');
+
+function groupBy<K>(os: Observation[], key: (o: Observation) => K): Map<K, Observation[]> {
+  const m = new Map<K, Observation[]>();
+  for (const o of os) m.set(key(o), [...(m.get(key(o)) ?? []), o]);
   return m;
 }
 
@@ -42,10 +43,33 @@ function lowHigh<T extends { avg: number }>(xs: T[]): [T, T] {
   return [lo, hi];
 }
 
-export function setpointComparison(periods: Period[]): Finding | null {
-  const ok = [...groupBy(periods, (p) => p.end.acSetpoint)]
-    .filter(([, ps]) => sumNights(ps) >= 3)
-    .map(([sp, ps]) => ({ sp, avg: avgPerNight(ps), nights: sumNights(ps) }))
+/** What an extra hour costs at the usual setting. */
+export function hourCost(observations: Observation[], o: Pick<FindingOptions, 'pricePerKWh' | 'currency'>): Finding | null {
+  const ref = referenceSetting(observations);
+  const m = ref === null ? null : buildModel(observations, ref);
+  if (!m) return null;
+  const amount = (kWh: number) => `${kWh.toFixed(2)} kWh${o.pricePerKWh > 0 ? ` (${formatMoney(kWh * o.pricePerKWh, o.currency)})` : ''}`;
+  const points = observations
+    .filter((x) => x.setpoint === ref && x.starts === 1 && (!m.heat || x.outdoor !== null))
+    .map((x) => ({ x: round(x.hours, 2), y: x.kWh }));
+  return {
+    id: 'hour-cost',
+    title: 'Cost per hour',
+    text: m.hasStart
+      ? `At ${ref}°C, each extra hour adds about ${amount(m.perHour)}. Starting the AC adds about ${amount(m.start)}.`
+      : `At ${ref}°C the AC uses about ${amount(m.perHour)} per hour.`,
+    basis: m.nights,
+    chart:
+      new Set(points.map((p) => p.x)).size >= 2
+        ? { kind: 'scatter', points, line: { slope: m.perHour, intercept: m.start }, xLabel: 'AC hours', yLabel: 'kWh' }
+        : undefined,
+  };
+}
+
+export function setpointComparison(observations: Observation[]): Finding | null {
+  const ok = [...groupBy(observations, (o) => o.setpoint)]
+    .filter(([, os]) => os.length >= MIN_OBSERVATIONS)
+    .map(([sp, os]) => ({ sp, avg: perAcHour(os), nights: sumObs(os, 'nights') }))
     .sort((a, b) => a.sp - b.sp);
   if (ok.length < 2) return null;
   const [lo, hi] = lowHigh(ok);
@@ -53,41 +77,42 @@ export function setpointComparison(periods: Period[]): Finding | null {
   return {
     id: 'setpoint',
     title: 'AC setting',
-    text: `Nights at ${lo.sp}°C used ${pctLess(lo.avg, hi.avg)}% less than at ${hi.sp}°C (${lo.avg.toFixed(2)} vs ${hi.avg.toFixed(2)} kWh/night).`,
+    text: `At ${lo.sp}°C the AC used ${pctLess(lo.avg, hi.avg)}% less per hour than at ${hi.sp}°C (${lo.avg.toFixed(2)} vs ${hi.avg.toFixed(2)} kWh per AC hour).`,
     basis: ok.reduce((a, g) => a + g.nights, 0),
-    chart: { kind: 'bar', labels: ok.map((g) => `${g.sp}°C`), values: ok.map((g) => round(g.avg)), yLabel: 'kWh / night' },
+    chart: { kind: 'bar', labels: ok.map((g) => `${g.sp}°C`), values: ok.map((g) => round(g.avg)), yLabel: 'kWh / AC hour' },
   };
 }
 
-export function heatEffect(periods: Period[]): Finding | null {
-  const withTemp = periods.filter((p) => p.end.outdoorAvg !== null);
+export function heatEffect(observations: Observation[]): Finding | null {
+  const ref = referenceSetting(observations);
+  const withTemp = observations.filter((o) => o.setpoint === ref && o.outdoor !== null);
   if (withTemp.length < 5) return null;
-  if (new Set(withTemp.map((p) => p.end.outdoorAvg)).size < 2) return null;
-  const points = withTemp.map((p) => ({ x: p.end.outdoorAvg as number, y: p.perNight }));
+  if (new Set(withTemp.map((o) => o.outdoor)).size < 2) return null;
+  const points = withTemp.map((o) => ({ x: o.outdoor as number, y: round(o.kWh / o.hours) }));
   const { slope, intercept, r2 } = linearRegression(points);
   const strength = r2 < 0.2 ? 'weak' : r2 < 0.5 ? 'moderate' : 'strong';
   return {
     id: 'heat',
     title: 'Outdoor heat',
-    text: `Each +1°C outside ${slope >= 0 ? 'adds' : 'cuts'} about ${Math.abs(slope).toFixed(2)} kWh per night (${strength} link, R² ${r2.toFixed(2)}).`,
-    basis: sumNights(withTemp),
-    chart: { kind: 'scatter', points, line: { slope, intercept }, xLabel: 'Outdoor avg °C', yLabel: 'kWh / night' },
+    text: `At ${ref}°C, each +1°C outside ${slope >= 0 ? 'adds' : 'cuts'} about ${Math.abs(slope).toFixed(3)} kWh per AC hour (${strength} link, R² ${r2.toFixed(2)}).`,
+    basis: sumObs(withTemp, 'nights'),
+    chart: { kind: 'scatter', points, line: { slope, intercept }, xLabel: 'Outdoor °C while the AC was on', yLabel: 'kWh / AC hour' },
   };
 }
 
-export function setpointByHeat(periods: Period[]): Finding | null {
-  const usable = periods.filter((p) => p.end.outdoorAvg !== null && p.end.acSetpoint !== null);
-  const bands = groupBy(usable, (p) => Math.round((p.end.outdoorAvg as number) / 3) * 3);
+export function setpointByHeat(observations: Observation[]): Finding | null {
+  const usable = observations.filter((o) => o.outdoor !== null);
+  const bands = groupBy(usable, (o) => Math.round((o.outdoor as number) / 3) * 3);
   const sentences: string[] = [];
   let basis = 0;
-  for (const [center, ps] of [...bands].sort((a, b) => a[0] - b[0])) {
-    const ok = [...groupBy(ps, (p) => p.end.acSetpoint)]
+  for (const [center, os] of [...bands].sort((a, b) => a[0] - b[0])) {
+    const ok = [...groupBy(os, (o) => o.setpoint)]
       .filter(([, g]) => g.length >= 2)
-      .map(([sp, g]) => ({ sp, avg: avgPerNight(g), nights: sumNights(g) }));
+      .map(([sp, g]) => ({ sp, avg: perAcHour(g), nights: sumObs(g, 'nights') }));
     if (ok.length < 2) continue;
     const [lo, hi] = lowHigh(ok);
     if (hi.avg <= 0 || hi.avg === lo.avg) continue;
-    sentences.push(`Around ${center}°C outside, ${lo.sp}°C used ${pctLess(lo.avg, hi.avg)}% less than ${hi.sp}°C.`);
+    sentences.push(`Around ${center}°C outside, ${lo.sp}°C used ${pctLess(lo.avg, hi.avg)}% less per hour than ${hi.sp}°C.`);
     basis += ok.reduce((a, g) => a + g.nights, 0);
   }
   return sentences.length ? { id: 'setpoint-heat', title: 'Setting at similar outdoor heat', text: sentences.join(' '), basis } : null;
@@ -119,14 +144,18 @@ export function trend(periods: Period[], today: string): Finding | null {
   return sentences.length ? { id: 'trend', title: 'Trend', text: sentences.join(' '), basis } : null;
 }
 
-export function extremes(periods: Period[]): Finding | null {
+/** Uses the setting and temperature of the AC hours when they are known, or those of the whole period. */
+export function extremes(periods: Period[], observations: Observation[]): Finding | null {
   if (periods.length < 3) return null;
   const best = periods.reduce((a, b) => (b.perNight < a.perNight ? b : a));
   const worst = periods.reduce((a, b) => (b.perNight > a.perNight ? b : a));
+  const known = new Map(observations.map((o) => [o.periodId, o]));
   const describe = (p: Period) => {
+    const setpoint = known.get(p.id)?.setpoint ?? p.end.acSetpoint;
+    const outdoor = known.get(p.id)?.outdoor ?? p.end.outdoorAvg;
     const bits = [`${p.perNight.toFixed(2)} kWh`];
-    if (p.end.acSetpoint !== null) bits.push(`AC ${p.end.acSetpoint}°C`);
-    if (p.end.outdoorAvg !== null) bits.push(`${p.end.outdoorAvg.toFixed(1)}°C outside`);
+    if (setpoint !== null) bits.push(`AC ${setpoint}°C`);
+    if (outdoor !== null) bits.push(`${outdoor.toFixed(1)}°C outside`);
     return `${formatShort(p.nightDate)} (${bits.join(', ')})`;
   };
   return { id: 'extremes', title: 'Best & worst nights', text: `Best: ${describe(best)}. Worst: ${describe(worst)}.`, basis: sumNights(periods) };
@@ -148,13 +177,14 @@ export function costFinding(periods: Period[], o: FindingOptions): Finding | nul
   };
 }
 
-export function computeFindings(periods: Period[], o: FindingOptions): Finding[] {
+export function computeFindings(periods: Period[], observations: Observation[], o: FindingOptions): Finding[] {
   return [
     costFinding(periods, o),
-    setpointComparison(periods),
-    heatEffect(periods),
-    setpointByHeat(periods),
+    hourCost(observations, o),
+    setpointComparison(observations),
+    heatEffect(observations),
+    setpointByHeat(observations),
     trend(periods, o.today),
-    extremes(periods),
+    extremes(periods, observations),
   ].filter((f): f is Finding => f !== null);
 }

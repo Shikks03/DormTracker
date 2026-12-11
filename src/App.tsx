@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useReadings, useSessions, useSettings } from './data/hooks';
 import { fillMissingTemps } from './data/weatherSync';
 import { needsBackupReminder } from './data/backup';
+import { buildObservations } from './domain/observations';
 import { buildPeriods } from './domain/periods';
 import type { Reading } from './domain/types';
 import { useNow } from './ui/useNow';
@@ -19,6 +20,7 @@ export default function App() {
   const [editing, setEditing] = useState<Reading | null>(null);
   const [addDate, setAddDate] = useState<string | null>(null);
   const periods = useMemo(() => buildPeriods(readings ?? []), [readings]);
+  const { observations, excluded } = useMemo(() => buildObservations(periods, sessions ?? []), [periods, sessions]);
 
   const now = useNow();
   const missingTemps =
@@ -65,7 +67,7 @@ export default function App() {
       {tab === 'add' && (
         <AddReading key={editing?.id ?? addDate ?? 'new'} readings={readings} settings={settings} editing={editing} initialDate={addDate} onDone={() => go('calendar')} />
       )}
-      {tab === 'findings' && <FindingsView periods={periods} settings={settings} />}
+      {tab === 'findings' && <FindingsView periods={periods} observations={observations} excluded={excluded} settings={settings} />}
       {tab === 'settings' && <SettingsView readings={readings} sessions={sessions} settings={settings} />}
       <TabBar tab={tab} onChange={go} />
     </div>
