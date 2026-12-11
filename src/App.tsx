@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useReadings, useSettings } from './data/hooks';
+import { useReadings, useSessions, useSettings } from './data/hooks';
 import { fillMissingTemps } from './data/weatherSync';
 import { needsBackupReminder } from './data/backup';
 import { buildPeriods } from './domain/periods';
@@ -12,6 +12,7 @@ import { AddReading } from './ui/add/AddReading';
 
 export default function App() {
   const readings = useReadings();
+  const sessions = useSessions();
   const settings = useSettings();
   const [tab, setTab] = useState<Tab>('calendar');
   const [editing, setEditing] = useState<Reading | null>(null);
@@ -28,7 +29,7 @@ export default function App() {
     return () => window.removeEventListener('online', onOnline);
   }, [missingTemps, lat, lon]);
 
-  if (!readings || !settings) {
+  if (!readings || !sessions || !settings) {
     return <div className="app"><p className="muted">Loading…</p></div>;
   }
 
@@ -61,7 +62,7 @@ export default function App() {
         <AddReading key={editing?.id ?? addDate ?? 'new'} readings={readings} settings={settings} editing={editing} initialDate={addDate} onDone={() => go('calendar')} />
       )}
       {tab === 'findings' && <FindingsView periods={periods} settings={settings} />}
-      {tab === 'settings' && <SettingsView readings={readings} settings={settings} />}
+      {tab === 'settings' && <SettingsView readings={readings} sessions={sessions} settings={settings} />}
       <TabBar tab={tab} onChange={go} />
     </div>
   );

@@ -3,9 +3,9 @@ import { mergeAll, replaceAll, saveSettings } from '../data/db';
 import { fromBackup, parseBackup, toBackup, type BackupFile } from '../data/backup';
 import { geocode } from '../data/weather';
 import { dateKey } from '../domain/dates';
-import { DEFAULT_SETTINGS, type GeoLocation, type Reading, type Settings } from '../domain/types';
+import { DEFAULT_SETTINGS, type AcSession, type GeoLocation, type Reading, type Settings } from '../domain/types';
 
-export function SettingsView({ readings, settings }: { readings: Reading[]; settings: Settings }) {
+export function SettingsView({ readings, sessions, settings }: { readings: Reading[]; sessions: AcSession[]; settings: Settings }) {
   const [price, setPrice] = useState(settings.pricePerKWh ? String(settings.pricePerKWh) : '');
   const [currency, setCurrency] = useState(settings.currency);
   const [city, setCity] = useState('');
@@ -53,7 +53,7 @@ export function SettingsView({ readings, settings }: { readings: Reading[]; sett
   };
 
   const exportData = async () => {
-    const file = await toBackup(readings, settings);
+    const file = await toBackup(readings, sessions, settings);
     const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
@@ -77,13 +77,15 @@ export function SettingsView({ readings, settings }: { readings: Reading[]; sett
   const applyImport = async (mode: 'replace' | 'merge') => {
     if (!pending) return;
     const incoming = fromBackup(pending);
+    let skipped = 0;
     if (mode === 'replace') {
-      await replaceAll(incoming);
+      await replaceAll(incoming.readings, incoming.sessions);
       await saveSettings(pending.settings);
     } else {
-      await mergeAll(incoming, []);
+      skipped = await mergeAll(incoming.readings, incoming.sessions);
     }
-    setMsg(`Imported ${incoming.length} readings (${mode}).`);
+    const note = skipped ? ` Skipped ${skipped} AC session${skipped === 1 ? '' : 's'} that overlapped yours.` : '';
+    setMsg(`Imported ${incoming.readings.length} readings and ${incoming.sessions.length - skipped} AC sessions (${mode}).${note}`);
     setPending(null);
   };
 
