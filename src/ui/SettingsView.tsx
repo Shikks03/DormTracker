@@ -82,7 +82,7 @@ export function SettingsView({ readings, sessions, settings }: { readings: Readi
       await replaceAll(incoming.readings, incoming.sessions);
       await saveSettings(pending.settings);
     } else {
-      skipped = await mergeAll(incoming.readings, incoming.sessions);
+      skipped = await mergeAll(incoming.readings, incoming.sessions, pending.version === 1);
     }
     const note = skipped ? ` Skipped ${skipped} AC session${skipped === 1 ? '' : 's'} that overlapped yours.` : '';
     setMsg(`Imported ${incoming.readings.length} readings and ${incoming.sessions.length - skipped} AC sessions (${mode}).${note}`);
@@ -128,7 +128,7 @@ export function SettingsView({ readings, sessions, settings }: { readings: Readi
           Data is stored only in this browser{persisted === true ? ' (protected from automatic cleanup)' : persisted === false ? ' and may be cleared if the phone runs low on space' : ''}.
           {settings.lastBackupAt ? ` Last backup: ${new Date(settings.lastBackupAt).toLocaleDateString()}.` : ' No backup yet.'}
         </p>
-        <button className="btn primary block" onClick={() => void exportData()} disabled={!readings.length}>Export backup</button>
+        <button className="btn primary block" onClick={() => void exportData()} disabled={!readings.length && !sessions.length}>Export backup</button>
         <label className="btn block">
           Import backup…
           <input type="file" accept="application/json,.json" hidden onChange={(e) => { const el = e.currentTarget; void pickImport(el.files?.[0]).finally(() => { el.value = ""; }); }} />

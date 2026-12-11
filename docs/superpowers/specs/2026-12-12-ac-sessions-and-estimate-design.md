@@ -65,7 +65,7 @@ The old fields are left in the stored readings, so the conversion destroys nothi
 
 - Exports use `version: 2` and add `sessions`.
 - Version 1 files still import, and their times go through `legacySessions`. Version 2 files are never converted.
-- **Replace** replaces readings and sessions in one transaction. **Merge** matches by `id` and skips an incoming session that overlaps an existing one with a different id. The result message says how many were skipped.
+- **Replace** replaces readings and sessions in one transaction. **Merge** matches by `id` and skips an incoming session that overlaps an existing one with a different id. Sessions converted from a version 1 file never replace an existing session with the same id, because the user may have corrected it since. The result message says how many were skipped.
 
 ## AC button
 

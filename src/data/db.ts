@@ -116,13 +116,15 @@ export async function replaceAll(readings: Reading[], sessions: AcSession[] = []
 }
 
 /** Adds imported rows, matching by id. A session that overlaps a different existing one is skipped.
- *  Returns how many were skipped. */
-export async function mergeAll(readings: Reading[], sessions: AcSession[]): Promise<number> {
+ *  Sessions converted from a version 1 file (`converted`) never replace a stored one: that one may have been corrected.
+ *  Returns how many overlapping sessions were skipped. */
+export async function mergeAll(readings: Reading[], sessions: AcSession[], converted = false): Promise<number> {
   return db.transaction('rw', db.readings, db.sessions, async () => {
     await db.readings.bulkPut(readings);
     const kept = new Map((await db.sessions.toArray()).map((s) => [s.id, s]));
     let skipped = 0;
     for (const s of sessions) {
+      if (converted && kept.has(s.id)) continue;
       if ([...kept.values()].some((k) => k.id !== s.id && sessionsOverlap(k, s))) {
         skipped++;
         continue;

@@ -92,6 +92,22 @@ describe('sessions', () => {
   });
 });
 
+describe('merging a version 1 backup', () => {
+  it('adds converted sessions but keeps the ones already corrected here', async () => {
+    const S = (id: string, startAt: string, endAt: string): AcSession => ({ id, startAt, endAt, setpoint: 23, outdoorAvg: null });
+    const corrected = { ...S('legacy-b-2026-12-02', '2026-12-02T15:30:00.000Z', '2026-12-02T21:00:00.000Z'), setpoint: 24, outdoorAvg: 27 };
+    await saveSession(corrected);
+    const skipped = await mergeAll([], [
+      S('legacy-b-2026-12-02', '2026-12-02T14:00:00.000Z', '2026-12-02T22:00:00.000Z'),
+      S('legacy-c-2026-12-03', '2026-12-03T14:00:00.000Z', '2026-12-03T22:00:00.000Z'),
+    ], true);
+    expect(skipped).toBe(0);
+    const stored = await listSessions();
+    expect(stored.map((s) => s.id)).toEqual(['legacy-b-2026-12-02', 'legacy-c-2026-12-03']);
+    expect(stored[0]).toEqual(corrected);
+  });
+});
+
 describe('upgrade from version 1', () => {
   it('keeps readings and turns their on/off times into sessions', async () => {
     const name = 'upgrade-test';
