@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { putReadings, replaceAllReadings, saveSettings } from '../data/db';
+import { mergeAll, replaceAll, saveSettings } from '../data/db';
 import { fromBackup, parseBackup, toBackup, type BackupFile } from '../data/backup';
 import { geocode } from '../data/weather';
 import { dateKey } from '../domain/dates';
@@ -78,10 +78,10 @@ export function SettingsView({ readings, settings }: { readings: Reading[]; sett
     if (!pending) return;
     const incoming = fromBackup(pending);
     if (mode === 'replace') {
-      await replaceAllReadings(incoming);
+      await replaceAll(incoming);
       await saveSettings(pending.settings);
     } else {
-      await putReadings(incoming);
+      await mergeAll(incoming, []);
     }
     setMsg(`Imported ${incoming.length} readings (${mode}).`);
     setPending(null);

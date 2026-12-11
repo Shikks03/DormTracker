@@ -1,5 +1,7 @@
 import Dexie, { type Table } from 'dexie';
-import { DEFAULT_SETTINGS, type Reading, type Settings } from '../domain/types';
+import { legacySessions } from '../domain/legacySessions';
+import { sessionsOverlap } from '../domain/sessions';
+import { DEFAULT_SETTINGS, type AcSession, type Reading, type Settings } from '../domain/types';
 
 interface SettingsRow {
   key: string;
@@ -9,10 +11,18 @@ interface SettingsRow {
 export class AppDB extends Dexie {
   readings!: Table<Reading, string>;
   settings!: Table<SettingsRow, string>;
+  sessions!: Table<AcSession, string>;
 
   constructor(name = 'dorm-ac-tracker') {
     super(name);
     this.version(1).stores({ readings: 'id, takenAt', settings: 'key' });
+    // v2 moves the on/off times out of readings. The old fields stay on the readings, so nothing is lost.
+    this.version(2)
+      .stores({ sessions: 'id, startAt' })
+      .upgrade(async (tx) => {
+        const readings = (await tx.table('readings').toArray()) as Reading[];
+        await tx.table('sessions').bulkPut(legacySessions(readings));
+      });
   }
 }
 
@@ -63,14 +73,57 @@ export async function deleteReading(id: string): Promise<void> {
   if (r) await clearTempsAfter(r.takenAt, id);
 }
 
-export async function putReadings(rs: Reading[]): Promise<void> {
-  await db.readings.bulkPut(rs);
+export function listSessions(): Promise<AcSession[]> {
+  return db.sessions.orderBy('startAt').toArray();
 }
 
-export async function replaceAllReadings(rs: Reading[]): Promise<void> {
-  await db.transaction('rw', db.readings, async () => {
+/** Saves a session. A changed on or off time drops its temperature so the weather sync fetches it again. */
+export async function saveSession(s: AcSession): Promise<void> {
+  const old = await db.sessions.get(s.id);
+  const moved = old !== undefined && (old.startAt !== s.startAt || old.endAt !== s.endAt);
+  await db.sessions.put(moved ? { ...s, outdoorAvg: null } : s);
+  void requestPersistentStorage();
+}
+
+export async function deleteSession(id: string): Promise<void> {
+  await db.sessions.delete(id);
+}
+
+/** Saves a reading together with the session changes made on its confirm screen: all or nothing. */
+export async function saveReadingWithSessions(r: Reading, changed: AcSession[], removedIds: string[]): Promise<void> {
+  await db.transaction('rw', db.readings, db.sessions, async () => {
+    await db.sessions.bulkDelete(removedIds);
+    for (const s of changed) await saveSession(s);
+    await db.readings.put(r);
+  });
+  void requestPersistentStorage();
+}
+
+export async function replaceAll(readings: Reading[], sessions: AcSession[] = []): Promise<void> {
+  await db.transaction('rw', db.readings, db.sessions, async () => {
     await db.readings.clear();
-    await db.readings.bulkPut(rs);
+    await db.sessions.clear();
+    await db.readings.bulkPut(readings);
+    await db.sessions.bulkPut(sessions);
+  });
+}
+
+/** Adds imported rows, matching by id. A session that overlaps a different existing one is skipped.
+ *  Returns how many were skipped. */
+export async function mergeAll(readings: Reading[], sessions: AcSession[]): Promise<number> {
+  return db.transaction('rw', db.readings, db.sessions, async () => {
+    await db.readings.bulkPut(readings);
+    const kept = new Map((await db.sessions.toArray()).map((s) => [s.id, s]));
+    let skipped = 0;
+    for (const s of sessions) {
+      if ([...kept.values()].some((k) => k.id !== s.id && sessionsOverlap(k, s))) {
+        skipped++;
+        continue;
+      }
+      kept.set(s.id, s);
+      await db.sessions.put(s);
+    }
+    return skipped;
   });
 }
 

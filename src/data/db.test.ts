@@ -1,7 +1,11 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearTempsAfter, db, deleteReading, getSettings, listReadings, newId, replaceAllReadings, saveReading, saveSettings } from './db';
-import { DEFAULT_SETTINGS, type Reading } from '../domain/types';
+import Dexie from 'dexie';
+import {
+  AppDB, clearTempsAfter, db, deleteReading, deleteSession, getSettings, listReadings, listSessions, mergeAll, newId,
+  replaceAll, saveReading, saveReadingWithSessions, saveSession, saveSettings,
+} from './db';
+import { DEFAULT_SETTINGS, type AcSession, type Reading } from '../domain/types';
 
 const R = (takenAt: string, kWh: number): Reading => ({
   id: newId(), takenAt, kWh, acSetpoint: 24, outdoorAvg: null, outdoorMax: null, photoThumb: null, note: '', isReset: false,
@@ -10,6 +14,7 @@ const R = (takenAt: string, kWh: number): Reading => ({
 beforeEach(async () => {
   await db.readings.clear();
   await db.settings.clear();
+  await db.sessions.clear();
 });
 
 describe('settings', () => {
@@ -41,8 +46,72 @@ describe('readings', () => {
 
   it('replaces all readings atomically', async () => {
     await saveReading(R('2026-12-03T00:00:00.000Z', 5));
-    await replaceAllReadings([R('2026-11-01T00:00:00.000Z', 1)]);
+    await replaceAll([R('2026-11-01T00:00:00.000Z', 1)]);
     expect((await listReadings()).map((r) => r.kWh)).toEqual([1]);
+  });
+});
+
+const S = (id: string, startAt: string, endAt: string | null, outdoorAvg: number | null = null): AcSession => ({
+  id, startAt, endAt, setpoint: 23, outdoorAvg,
+});
+
+describe('sessions', () => {
+  it('saves, lists by start and deletes', async () => {
+    await saveSession(S('b', '2026-12-03T14:00:00.000Z', null));
+    await saveSession(S('a', '2026-12-02T14:00:00.000Z', '2026-12-02T22:00:00.000Z'));
+    expect((await listSessions()).map((s) => s.id)).toEqual(['a', 'b']);
+    await deleteSession('a');
+    expect((await listSessions()).map((s) => s.id)).toEqual(['b']);
+  });
+
+  it('clears the temperature only when a time changes', async () => {
+    const s = S('a', '2026-12-02T14:00:00.000Z', '2026-12-02T22:00:00.000Z', 27);
+    await saveSession(s);
+    await saveSession({ ...s, setpoint: 25 });
+    expect((await listSessions())[0]).toMatchObject({ setpoint: 25, outdoorAvg: 27 });
+    await saveSession({ ...s, endAt: '2026-12-02T21:00:00.000Z' });
+    expect((await listSessions())[0].outdoorAvg).toBeNull();
+  });
+
+  it('saves a reading and its session changes together', async () => {
+    await saveSession(S('old', '2026-12-01T14:00:00.000Z', '2026-12-01T22:00:00.000Z'));
+    await saveReadingWithSessions(R('2026-12-03T00:00:00.000Z', 5), [S('new', '2026-12-02T14:00:00.000Z', '2026-12-02T22:00:00.000Z')], ['old']);
+    expect(await listReadings()).toHaveLength(1);
+    expect((await listSessions()).map((s) => s.id)).toEqual(['new']);
+  });
+
+  it('merge skips sessions that overlap a different one and replaces equal ids', async () => {
+    await saveSession(S('a', '2026-12-02T14:00:00.000Z', '2026-12-02T22:00:00.000Z'));
+    const skipped = await mergeAll([], [
+      { ...S('a', '2026-12-02T14:00:00.000Z', '2026-12-02T22:00:00.000Z'), setpoint: 25 },
+      S('clash', '2026-12-02T20:00:00.000Z', '2026-12-02T23:00:00.000Z'),
+      S('c', '2026-12-03T14:00:00.000Z', '2026-12-03T22:00:00.000Z'),
+    ]);
+    expect(skipped).toBe(1);
+    expect((await listSessions()).map((s) => [s.id, s.setpoint])).toEqual([['a', 25], ['c', 23]]);
+  });
+});
+
+describe('upgrade from version 1', () => {
+  it('keeps readings and turns their on/off times into sessions', async () => {
+    const name = 'upgrade-test';
+    const at = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
+    const v1 = new Dexie(name);
+    v1.version(1).stores({ readings: 'id, takenAt', settings: 'key' });
+    const rows = [
+      { ...R(at(3, 8), 5), id: 'a' },
+      { ...R(at(4, 8), 7), id: 'b', acFrom: '22:00', acUntil: '06:00' },
+    ];
+    await v1.table('readings').bulkPut(rows);
+    v1.close();
+
+    const v2 = new AppDB(name);
+    expect(await v2.readings.toArray()).toEqual(rows);
+    expect(await v2.sessions.toArray()).toEqual([
+      { id: 'legacy-b-2026-12-03', startAt: at(3, 22), endAt: at(4, 6), setpoint: 24, outdoorAvg: null },
+    ]);
+    v2.close();
+    await Dexie.delete(name);
   });
 });
 
@@ -52,7 +121,7 @@ describe('stale outdoor temps', () => {
     const a = T('2026-12-01T00:00:00.000Z', 1);
     const b = T('2026-12-02T00:00:00.000Z', 2);
     const c = T('2026-12-03T00:00:00.000Z', 3);
-    await replaceAllReadings([a, b, c]);
+    await replaceAll([a, b, c]);
     return { a, b, c };
   };
 
