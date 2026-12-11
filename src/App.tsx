@@ -63,7 +63,18 @@ export default function App() {
           <button className="btn" onClick={() => go('settings')}>Back up</button>
         </div>
       )}
-      {tab === 'calendar' && <CalendarView readings={readings} periods={periods} settings={settings} onEdit={startEdit} onAdd={startAdd} />}
+      {tab === 'calendar' && (
+        <CalendarView
+          readings={readings}
+          periods={periods}
+          sessions={sessions}
+          observations={observations}
+          settings={settings}
+          now={now}
+          onEdit={startEdit}
+          onAdd={startAdd}
+        />
+      )}
       {tab === 'add' && (
         <AddReading key={editing?.id ?? addDate ?? 'new'} readings={readings} settings={settings} editing={editing} initialDate={addDate} onDone={() => go('calendar')} />
       )}

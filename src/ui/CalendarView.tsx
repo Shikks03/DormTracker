@@ -1,15 +1,20 @@
 import { useMemo, useState } from 'react';
 import { addMonths, dateKey, daysInMonth, monthOf, parseKey } from '../domain/dates';
 import { formatMoney } from '../domain/money';
+import type { Observation } from '../domain/observations';
 import { periodsByDate, type Period } from '../domain/periods';
 import { ribbonSegments } from '../domain/ribbons';
-import type { Reading, Settings } from '../domain/types';
+import type { AcSession, Reading, Settings } from '../domain/types';
+import { AcCard } from './AcCard';
 import { DaySheet } from './DaySheet';
 
 interface Props {
   readings: Reading[];
   periods: Period[];
+  sessions: AcSession[];
+  observations: Observation[];
   settings: Settings;
+  now: number;
   onEdit: (r: Reading) => void;
   onAdd: (date: string) => void;
 }
@@ -17,7 +22,7 @@ interface Props {
 // 2024-01-01 was a Monday.
 const DOW = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'narrow' }));
 
-export function CalendarView({ readings, periods, settings, onEdit, onAdd }: Props) {
+export function CalendarView({ readings, periods, sessions, observations, settings, now, onEdit, onAdd }: Props) {
   const today = dateKey(new Date());
   const [month, setMonth] = useState(monthOf(today));
   const [open, setOpen] = useState<string | null>(null);
@@ -40,6 +45,7 @@ export function CalendarView({ readings, periods, settings, onEdit, onAdd }: Pro
 
   return (
     <>
+      <AcCard sessions={sessions} readings={readings} observations={observations} settings={settings} now={now} />
       <div className="cal-head">
         <button className="btn icon" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}>‹</button>
         <h1>{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h1>
