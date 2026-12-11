@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { clearTempsAfter, newId, saveReadingWithSessions } from '../../data/db';
-import { atTime, formatShort, fromLocalInput, toLocalInput } from '../../domain/dates';
+import { atTime, formatShort, fromLocalInputOr, toLocalInput } from '../../domain/dates';
 import { previousReading } from '../../domain/periods';
 import { lastSetpoint, missingNights, overlapHours, sameAsLastNight, sessionProblem, sessionsBetween } from '../../domain/sessions';
 import type { AcSession, Reading, Settings } from '../../domain/types';
@@ -9,6 +9,7 @@ import { checkPlausibility, parseMeterText } from '../../ocr/parse';
 import type { ReadResult } from '../../ocr/vote';
 import { SessionEditor } from '../SessionEditor';
 import { SessionRow } from '../SessionRow';
+import { useAction } from '../useAction';
 
 interface Props {
   readings: Reading[];
@@ -29,7 +30,8 @@ export function ConfirmStep({ readings, sessions, editing, ocr, photo, cropPrevi
   const parsed = useMemo(() => parseMeterText(ocr?.value ?? null, initialPrevKWh), [ocr, initialPrevKWh]);
 
   const [kwh, setKwh] = useState(editing ? String(editing.kWh) : parsed.kWh !== null ? String(parsed.kWh) : '');
-  const [when, setWhen] = useState(toLocalInput(editing?.takenAt ?? takenAt));
+  const initialTakenAt = editing?.takenAt ?? takenAt;
+  const [when, setWhen] = useState(toLocalInput(initialTakenAt));
   const [setpoint, setSetpoint] = useState(editing?.acSetpoint?.toString() ?? '');
   // AC times are edited as a draft and stored together with the reading.
   const [original] = useState(sessions);
@@ -38,11 +40,13 @@ export function ConfirmStep({ readings, sessions, editing, ocr, photo, cropPrevi
   const [sessionError, setSessionError] = useState('');
   const [note, setNote] = useState(editing?.note ?? '');
   const [isReset, setIsReset] = useState(editing?.isReset ?? false);
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, failed, run } = useAction();
+  const [id] = useState(() => editing?.id ?? newId()); // the same on a second try, so it can't store two readings
 
   const value = Number(kwh.replace(',', '.'));
   const valid = kwh.trim() !== '' && Number.isFinite(value) && value >= 0;
-  const takenAtISO = when ? fromLocalInput(when) : takenAt;
+  // Keeping the seconds matters: an AC session that ended just before the photo belongs to this period only.
+  const takenAtISO = when ? fromLocalInputOr(when, initialTakenAt) : initialTakenAt;
   const prev = previousReading(readings, takenAtISO, editing?.id);
   const flags = valid ? checkPlausibility(value, prev, takenAtISO) : [];
   const lower = flags.includes('lower-than-previous');
@@ -87,13 +91,13 @@ export function ConfirmStep({ readings, sessions, editing, ocr, photo, cropPrevi
 
   const save = async () => {
     if (!valid) return;
-    setSaving(true);
     const timeChanged = !editing || editing.takenAt !== takenAtISO;
     const r: Reading = {
-      id: editing?.id ?? newId(),
+      id,
       takenAt: takenAtISO,
       kWh: value,
-      acSetpoint: setpoint.trim() === '' ? null : Number(setpoint.replace(',', '.')),
+      // Only what is on screen: with AC times listed, the field is hidden and what was stored stays.
+      acSetpoint: inPeriod.length > 0 ? (editing?.acSetpoint ?? null) : setpoint.trim() === '' ? null : Number(setpoint.replace(',', '.')),
       acFrom: editing?.acFrom,
       acUntil: editing?.acUntil,
       outdoorAvg: timeChanged ? null : (editing?.outdoorAvg ?? null),
@@ -191,10 +195,11 @@ export function ConfirmStep({ readings, sessions, editing, ocr, photo, cropPrevi
         <input type="checkbox" checked={isReset} onChange={(e) => setIsReset(e.target.checked)} />
         <span>Meter was reset before this reading</span>
       </label>
+      {failed && <p className="flag" role="alert">That didn't work. Try again.</p>}
       <div className="row">
         {onRetake && <button className="btn grow" onClick={onRetake}>Retake</button>}
         {editing && <button className="btn grow" onClick={onDone}>Cancel</button>}
-        <button className="btn primary grow" disabled={!valid || saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
+        <button className="btn primary grow" disabled={!valid || saving} onClick={() => void run(save)}>{saving ? 'Saving…' : 'Save'}</button>
       </div>
       {editor && (
         <SessionEditor
