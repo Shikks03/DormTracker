@@ -17,6 +17,13 @@ export function addDays(key: string, n: number): string {
   return dateKey(d);
 }
 
+/** Local timestamp (ms) of a clock time on a date key. */
+export function atTime(key: string, hours: number, minutes = 0): number {
+  const d = parseKey(key);
+  d.setHours(hours, minutes, 0, 0);
+  return d.getTime();
+}
+
 export function monthOf(key: string): string {
   return key.slice(0, 7);
 }
@@ -62,6 +69,10 @@ export function formatShort(key: string): string {
 
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+export function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
 /** ISO timestamp for 07:30 local on a date key: a morning reading closes the previous night. */

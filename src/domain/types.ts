@@ -2,14 +2,24 @@ export interface Reading {
   id: string;
   takenAt: string; // ISO timestamp
   kWh: number; // cumulative meter value
-  acSetpoint: number | null; // °C
-  acFrom?: string | null; // HH:MM the AC went on (nightly clock time); absent on older readings
-  acUntil?: string | null; // HH:MM the AC went off
+  acSetpoint: number | null; // °C; fallback for periods without AC sessions
+  /** @deprecated Replaced by AcSession; read only by legacySessions(). */
+  acFrom?: string | null; // HH:MM
+  /** @deprecated Replaced by AcSession; read only by legacySessions(). */
+  acUntil?: string | null; // HH:MM
   outdoorAvg: number | null; // °C over the period this reading closes
   outdoorMax: number | null;
   photoThumb: Blob | null;
   note: string;
   isReset: boolean; // meter was reset before this reading
+}
+
+export interface AcSession {
+  id: string;
+  startAt: string; // ISO timestamp
+  endAt: string | null; // null = on with no planned off time; in the future = planned off time
+  setpoint: number | null; // °C
+  outdoorAvg: number | null; // °C while the AC was on, filled by the weather sync
 }
 
 export interface Crop {
