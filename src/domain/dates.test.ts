@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, addMonths, dateKey, daysInMonth, fromLocalInput, nightsBetween, toLocalInput } from './dates';
+import { addDays, addMonths, dateKey, daysInMonth, fromLocalInput, fromLocalInputOr, nightsBetween, toLocalInput } from './dates';
 
 const at = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
 
@@ -43,5 +43,11 @@ describe('dates', () => {
     const iso = at(2026, 12, 4, 8, 1);
     expect(toLocalInput(iso)).toBe('2026-12-04T08:01');
     expect(fromLocalInput('2026-12-04T08:01')).toBe(iso);
+  });
+  it('keeps the seconds of a time that was not changed', () => {
+    const exact = new Date(2026, 11, 4, 8, 1, 42, 7).toISOString();
+    expect(fromLocalInputOr('2026-12-04T08:01', exact)).toBe(exact);
+    expect(fromLocalInputOr('2026-12-04T08:02', exact)).toBe(at(2026, 12, 4, 8, 2));
+    expect(fromLocalInputOr('2026-12-04T08:01', null)).toBe(at(2026, 12, 4, 8, 1));
   });
 });

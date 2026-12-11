@@ -97,6 +97,17 @@ export function nextClock(hhmm: string, now: number): string {
   return new Date(t > now ? t : atTime(addDays(today, 1), h, m)).toISOString();
 }
 
+/** A typed AC setting, or null when it isn't a believable one. */
+export function parseSetpoint(text: string): number | null {
+  const n = text.trim() === '' ? NaN : Number(text.replace(',', '.'));
+  return n >= 10 && n <= 35 ? n : null;
+}
+
+/** What to tell the user about a typed setting. Quiet for a single digit: they are still typing. */
+export function setpointProblem(text: string): string | null {
+  return text.trim().length > 1 && parseSetpoint(text) === null ? 'Enter a setting from 10 to 35°C.' : null;
+}
+
 export function lastSetpoint(sessions: AcSession[], readings: Reading[]): number | null {
   const s = sortSessions(sessions.filter((x) => x.setpoint !== null)).pop();
   if (s) return s.setpoint;

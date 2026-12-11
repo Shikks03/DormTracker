@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { deleteSession, newId, saveSession } from '../data/db';
+import { deleteSession, listSessions, newId, saveSession } from '../data/db';
 import { formatDateTime, formatTime } from '../domain/dates';
 import { chooseModel, estimate } from '../domain/model';
 import { formatMoney } from '../domain/money';
 import type { Observation } from '../domain/observations';
-import { FORGOTTEN_HOURS, isForgotten, lastSetpoint, nextClock, runningSession, sessionProblem } from '../domain/sessions';
+import { FORGOTTEN_HOURS, isForgotten, lastSetpoint, nextClock, parseSetpoint, runningSession, sessionProblem, setpointProblem } from '../domain/sessions';
 import type { AcSession, Reading, Settings } from '../domain/types';
 import { SessionEditor } from './SessionEditor';
+import { useAction } from './useAction';
 
 interface Props {
   sessions: AcSession[];
@@ -21,36 +22,39 @@ const confirmedOn = new Set<string>();
 
 export function AcCard({ sessions, readings, observations, settings, now }: Props) {
   const running = runningSession(sessions, now);
-  const [editing, setEditing] = useState(false);
+  // The session itself, not just "open": the AC can go off by plan while the editor is open.
+  const [editor, setEditor] = useState<{ session: AcSession; askOffTime: boolean } | null>(null);
+  const latest = lastSetpoint(sessions, readings);
   return (
     <>
       <div className={`card ac-card${running ? ' on' : ''}`}>
         {running ? (
-          <On session={running} observations={observations} settings={settings} now={now} onEdit={() => setEditing(true)} />
+          <On session={running} observations={observations} settings={settings} now={now} onEdit={(askOffTime) => setEditor({ session: running, askOffTime })} />
         ) : (
-          <Off sessions={sessions} readings={readings} />
+          <Off key={latest} latest={latest} />
         )}
       </div>
-      {editing && running && (
+      {editor && (
         <SessionEditor
-          session={running}
+          session={editor.session}
           isNew={false}
+          askOffTime={editor.askOffTime}
           others={sessions}
-          onSave={(s) => { void saveSession(s); setEditing(false); }}
-          onDelete={() => { void deleteSession(running.id); setEditing(false); }}
-          onClose={() => setEditing(false)}
+          onSave={async (s) => { await saveSession(s); setEditor(null); }}
+          onDelete={async () => { await deleteSession(editor.session.id); setEditor(null); }}
+          onClose={() => setEditor(null)}
         />
       )}
     </>
   );
 }
 
-function Off({ sessions, readings }: { sessions: AcSession[]; readings: Reading[] }) {
-  const [setpoint, setSetpoint] = useState(lastSetpoint(sessions, readings)?.toString() ?? '');
+function Off({ latest }: { latest: number | null }) {
+  const [setpoint, setSetpoint] = useState(latest?.toString() ?? '');
   const [offAt, setOffAt] = useState('');
   const [error, setError] = useState('');
-  const degrees = Number(setpoint.replace(',', '.'));
-  const valid = setpoint.trim() !== '' && Number.isFinite(degrees);
+  const { busy, failed, run } = useAction();
+  const degrees = parseSetpoint(setpoint);
 
   const turnOn = async () => {
     const now = Date.now();
@@ -61,9 +65,9 @@ function Off({ sessions, readings }: { sessions: AcSession[]; readings: Reading[
       setpoint: degrees,
       outdoorAvg: null,
     };
-    const problem = sessionProblem(s, sessions, now);
-    if (problem) setError(problem);
-    else await saveSession(s);
+    const problem = sessionProblem(s, await listSessions(), now);
+    setError(problem ?? '');
+    if (!problem) await saveSession(s);
   };
 
   return (
@@ -78,8 +82,10 @@ function Off({ sessions, readings }: { sessions: AcSession[]; readings: Reading[
           <input type="time" value={offAt} onChange={(e) => setOffAt(e.target.value)} />
         </label>
       </div>
-      <button className="btn primary block" disabled={!valid} onClick={() => void turnOn()}>AC on</button>
+      <button className="btn primary block" disabled={degrees === null || busy} onClick={() => void run(turnOn)}>AC on</button>
+      {setpointProblem(setpoint) && <p className="flag" role="alert">{setpointProblem(setpoint)}</p>}
       {error && <p className="flag" role="alert">{error}</p>}
+      {failed && <p className="flag" role="alert">That didn't work. Try again.</p>}
     </div>
   );
 }
@@ -89,18 +95,22 @@ interface OnProps {
   observations: Observation[];
   settings: Settings;
   now: number;
-  onEdit: () => void;
+  onEdit: (askOffTime: boolean) => void;
 }
 
 function On({ session: s, observations, settings, now, onEdit }: OnProps) {
   const [, refresh] = useState(0);
+  const { busy, failed, run } = useAction();
   const hours = (now - Date.parse(s.startAt)) / 3_600_000;
   const choice = s.setpoint === null ? null : chooseModel(observations, s.setpoint);
   const soFar = choice ? estimate(choice, hours, null).kWh : null;
   // On and off within a minute is a mis-tap, not AC use.
-  const turnOff = () => {
+  const turnOff = async () => {
     const end = Date.now();
-    void (end - Date.parse(s.startAt) < 60_000 ? deleteSession(s.id) : saveSession({ ...s, endAt: new Date(end).toISOString() }));
+    // If it just went off by plan, keep that time; saving it again only refreshes the card.
+    if (s.endAt !== null && Date.parse(s.endAt) <= end) await saveSession(s);
+    else if (end - Date.parse(s.startAt) < 60_000) await deleteSession(s.id);
+    else await saveSession({ ...s, endAt: new Date(end).toISOString() });
   };
   const forgotten = isForgotten(s, now) && !confirmedOn.has(s.id);
 
@@ -108,7 +118,7 @@ function On({ session: s, observations, settings, now, onEdit }: OnProps) {
     <div className="stack">
       <div>
         <b>On since {hours < FORGOTTEN_HOURS ? formatTime(s.startAt) : formatDateTime(s.startAt)}{s.setpoint !== null && ` · ${s.setpoint}°C`}</b>
-        {s.endAt && <div className="muted">Turns off at {formatTime(s.endAt)}</div>}
+        {s.endAt && <div className="muted">Turns off at {(Date.parse(s.endAt) - now < FORGOTTEN_HOURS * 3_600_000 ? formatTime : formatDateTime)(s.endAt)}</div>}
         {soFar !== null && (
           <div className="muted">
             About {soFar.toFixed(1)} kWh so far{settings.pricePerKWh > 0 && ` (${formatMoney(soFar * settings.pricePerKWh, settings.currency)})`}
@@ -120,15 +130,16 @@ function On({ session: s, observations, settings, now, onEdit }: OnProps) {
           <p className="flag">Is the AC still on?</p>
           <div className="row">
             <button className="btn grow" onClick={() => { confirmedOn.add(s.id); refresh((x) => x + 1); }}>Still on</button>
-            <button className="btn primary grow" onClick={onEdit}>Set off time</button>
+            <button className="btn primary grow" onClick={() => onEdit(true)}>Set off time</button>
           </div>
         </>
       ) : (
         <div className="row">
-          <button className="btn grow" onClick={onEdit}>Edit</button>
-          <button className="btn primary grow" onClick={turnOff}>AC off</button>
+          <button className="btn grow" onClick={() => onEdit(false)}>Edit</button>
+          <button className="btn primary grow" disabled={busy} onClick={() => void run(turnOff)}>AC off</button>
         </div>
       )}
+      {failed && <p className="flag" role="alert">That didn't work. Try again.</p>}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildPeriods } from './periods';
 import {
-  isForgotten, lastSetpoint, missingNights, nextClock, overlapHours, periodAcHours, periodSetpoint, plannedStart,
-  runningSession, sameAsLastNight, sessionProblem, sessionsBetween,
+  isForgotten, lastSetpoint, missingNights, nextClock, overlapHours, parseSetpoint, periodAcHours, periodSetpoint, plannedStart,
+  runningSession, sameAsLastNight, sessionProblem, sessionsBetween, setpointProblem,
 } from './sessions';
 import type { AcSession, Reading } from './types';
 
@@ -117,6 +117,12 @@ describe('nextClock', () => {
 });
 
 describe('settings', () => {
+  it('accepts only believable settings', () => {
+    expect(['23', ' 22,5 ', '10', '35'].map(parseSetpoint)).toEqual([23, 22.5, 10, 35]);
+    expect(['', ' ', '2', '230', 'cool', '35.5'].map(parseSetpoint)).toEqual([null, null, null, null, null, null]);
+    expect(['', '2', '23', '230'].map((t) => setpointProblem(t) !== null)).toEqual([false, false, false, true]);
+  });
+
   it('prefers the latest session, then the latest reading', () => {
     expect(lastSetpoint([S(at(3, 22), at(4, 6), 25), S(at(2, 22), at(3, 6), 23)], [R('a', at(9, 8), 1, 20)])).toBe(25);
     expect(lastSetpoint([], [R('b', at(4, 8), 2, 24), R('a', at(3, 8), 1, 20)])).toBe(24);

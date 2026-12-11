@@ -63,6 +63,11 @@ export function fromLocalInput(value: string): string {
   return new Date(value).toISOString();
 }
 
+/** The time shown in an input, or the exact original when the minute shown wasn't changed. */
+export function fromLocalInputOr(value: string, original: string | null): string {
+  return original !== null && value === toLocalInput(original) ? original : fromLocalInput(value);
+}
+
 export function formatShort(key: string): string {
   return parseKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }

@@ -75,7 +75,9 @@ A card at the top of the calendar screen:
 - **On:** shows "On since 10:41 PM · 23°C", the planned off time if set, and the usage so far when an estimate is available. **AC off** sets `endAt` to now, or removes the session if it lasted under a minute, since that is a mis-tap. **Edit** opens the session editor, for example if the AC was started earlier.
 - **Forgotten:** if a session with no off time started over 14 hours ago, the card asks "Is the AC still on?" with **Still on** (hides the question until the app is next opened) and **Set off time**.
 
-The **session editor** has start, end, setting and delete. It shows an error if the end is not after the start or the session overlaps another one. It is also available from the day sheet, which lists the sessions in each period and has an **Add AC time** button.
+The setting must be from 10 to 35°C. **Set off time** opens the session editor ready for an off time.
+
+The **session editor** has start, end, setting and delete. Deleting needs a second tap. A converted session without a setting can be saved without one. It shows an error if the end is not after the start or the session overlaps another one. It is also available from the day sheet, which lists the sessions in each period and has an **Add AC time** button.
 
 ## Adding a reading
 

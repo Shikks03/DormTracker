@@ -6,8 +6,10 @@ import { MIN_AC_HOURS } from '../domain/observations';
 import type { Period } from '../domain/periods';
 import { lastSetpoint, missingNights, overlapHours, periodAcHours, periodSetpoint, sortSessions } from '../domain/sessions';
 import type { AcSession, Reading, Settings } from '../domain/types';
+import { DeleteButton } from './DeleteButton';
 import { SessionEditor } from './SessionEditor';
 import { SessionRow } from './SessionRow';
+import { useDialogFocus } from './useDialogFocus';
 import { useObjectUrl } from './useObjectUrl';
 
 interface Props {
@@ -24,6 +26,7 @@ interface Props {
 
 export function DaySheet({ date, periods, readings, allReadings, sessions, settings, onClose, onAdd, onEdit }: Props) {
   const [editor, setEditor] = useState<{ session: AcSession; isNew: boolean } | null>(null);
+  const sheet = useDialogFocus<HTMLDivElement>();
   const shown = sortSessions(
     sessions.filter(
       (s) =>
@@ -45,7 +48,7 @@ export function DaySheet({ date, periods, readings, allReadings, sessions, setti
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose}>
-        <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div ref={sheet} tabIndex={-1} className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
           <div className="row" style={{ marginBottom: 12 }}>
             <h2 className="grow" style={{ margin: 0 }}>{title}</h2>
             <button className="btn icon" onClick={onClose} aria-label="Close">×</button>
@@ -72,7 +75,7 @@ export function DaySheet({ date, periods, readings, allReadings, sessions, setti
                     <small className="muted">{formatDateTime(r.takenAt)}</small>
                   </div>
                   <button className="btn" onClick={() => onEdit(r)}>Edit</button>
-                  <DeleteButton id={r.id} />
+                  <DeleteButton onDelete={() => void deleteReading(r.id)} />
                 </div>
               ))}
             </div>
@@ -84,8 +87,8 @@ export function DaySheet({ date, periods, readings, allReadings, sessions, setti
           session={editor.session}
           isNew={editor.isNew}
           others={sessions}
-          onSave={(s) => { void saveSession(s); setEditor(null); }}
-          onDelete={editor.isNew ? undefined : () => { void deleteSession(editor.session.id); setEditor(null); }}
+          onSave={async (s) => { await saveSession(s); setEditor(null); }}
+          onDelete={editor.isNew ? undefined : async () => { await deleteSession(editor.session.id); setEditor(null); }}
           onClose={() => setEditor(null)}
         />
       )}
@@ -128,19 +131,5 @@ function PeriodCard({ p, sessions, settings, onEdit }: { p: Period; sessions: Ac
       {p.end.note && <p style={{ marginTop: 10 }}>{p.end.note}</p>}
       <button className="btn block" style={{ marginTop: 12 }} onClick={() => onEdit(p.end)}>Edit closing reading</button>
     </div>
-  );
-}
-
-function DeleteButton({ id }: { id: string }) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 3000);
-    return () => clearTimeout(t);
-  }, [armed]);
-  return (
-    <button className="btn danger" onClick={() => (armed ? void deleteReading(id) : setArmed(true))}>
-      {armed ? 'Tap to confirm' : 'Delete'}
-    </button>
   );
 }
