@@ -4,6 +4,7 @@ import { fillMissingTemps } from './data/weatherSync';
 import { needsBackupReminder } from './data/backup';
 import { buildPeriods } from './domain/periods';
 import type { Reading } from './domain/types';
+import { useNow } from './ui/useNow';
 import { TabBar, type Tab } from './ui/TabBar';
 import { CalendarView } from './ui/CalendarView';
 import { FindingsView } from './ui/FindingsView';
@@ -19,7 +20,10 @@ export default function App() {
   const [addDate, setAddDate] = useState<string | null>(null);
   const periods = useMemo(() => buildPeriods(readings ?? []), [readings]);
 
-  const missingTemps = readings?.filter((r) => r.outdoorAvg === null).length ?? 0;
+  const now = useNow();
+  const missingTemps =
+    (readings?.filter((r) => r.outdoorAvg === null).length ?? 0) +
+    (sessions?.filter((s) => s.outdoorAvg === null && s.endAt !== null && Date.parse(s.endAt) <= now).length ?? 0);
   const lat = settings?.location?.lat;
   const lon = settings?.location?.lon;
   useEffect(() => {

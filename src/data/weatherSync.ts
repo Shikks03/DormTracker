@@ -1,5 +1,5 @@
-import { db, getSettings, listReadings } from './db';
-import { fetchPeriodTemps } from './weather';
+import { db, getSettings, listReadings, listSessions } from './db';
+import { fetchPeriodTemps, wholeHours } from './weather';
 
 async function fillOnce(): Promise<number> {
   const settings = await getSettings();
@@ -20,14 +20,30 @@ async function fillOnce(): Promise<number> {
       // offline or API error: retry on next call
     }
   }
+  for (const s of await listSessions()) {
+    if (s.outdoorAvg !== null || s.endAt === null || Date.parse(s.endAt) > Date.now()) continue;
+    try {
+      const [from, to] = wholeHours(Date.parse(s.startAt), Date.parse(s.endAt));
+      const t = await fetchPeriodTemps(settings.location, from, to);
+      if (!t) continue;
+      // Skip the write if the times were edited while the request was running.
+      filled += await db.sessions
+        .where('id')
+        .equals(s.id)
+        .and((x) => x.startAt === s.startAt && x.endAt === s.endAt)
+        .modify({ outdoorAvg: t.avg });
+    } catch {
+      // offline or API error: retry on next call
+    }
+  }
   return filled;
 }
 
 let inFlight: Promise<number> | null = null;
 let rerun = false;
 
-/** Fills outdoor temps for readings that close a period and don't have them yet.
- *  Failures are swallowed; the next call retries. Returns how many readings were filled.
+/** Fills outdoor temps for readings that close a period and for ended AC sessions that don't have them yet.
+ *  Failures are swallowed; the next call retries. Returns how many rows were filled.
  *  Concurrent calls are coalesced into the running sync with at most one follow-up pass. */
 export function fillMissingTemps(): Promise<number> {
   if (inFlight) {
