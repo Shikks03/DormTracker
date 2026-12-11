@@ -115,6 +115,33 @@ describe('upgrade from version 1', () => {
   });
 });
 
+describe('upgrade with damaged rows', () => {
+  it('still opens, keeps every reading and converts the good ones', async () => {
+    const name = 'upgrade-damaged';
+    const at = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
+    const v1 = new Dexie(name);
+    v1.version(1).stores({ readings: 'id, takenAt', settings: 'key' });
+    const times = { acFrom: '22:00', acUntil: '06:00' };
+    const { acSetpoint: _, ...noSetting } = { ...R(at(5, 8), 9), id: 'c', ...times };
+    await v1.table('readings').bulkPut([
+      { ...R(at(3, 8), 5), id: 'a' },
+      { ...R(at(4, 8), 7), id: 'b', ...times },
+      noSetting,
+      { ...R('garbage', 11), id: 'd', ...times },
+    ]);
+    v1.close();
+
+    const v2 = new AppDB(name);
+    expect(await v2.readings.count()).toBe(4);
+    expect((await v2.sessions.toArray()).map((s) => [s.id, s.setpoint])).toEqual([
+      ['legacy-b-2026-12-03', 24],
+      ['legacy-c-2026-12-04', null],
+    ]);
+    v2.close();
+    await Dexie.delete(name);
+  });
+});
+
 describe('stale outdoor temps', () => {
   const T = (takenAt: string, kWh: number): Reading => ({ ...R(takenAt, kWh), outdoorAvg: 30, outdoorMax: 35 });
   const seed = async () => {

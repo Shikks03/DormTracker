@@ -13,7 +13,8 @@ const parse = (t: string | null | undefined) => {
  *  Sessions are cut to their period, so they never overlap. Ids are stable: converting twice gives the same rows. */
 export function legacySessions(readings: Reading[]): AcSession[] {
   const out: AcSession[] = [];
-  for (const p of buildPeriods(readings)) {
+  // A reading without a usable date can't be placed; skipping it must never stop the others.
+  for (const p of buildPeriods(readings.filter((r) => Number.isFinite(Date.parse(r.takenAt))))) {
     const from = parse(p.end.acFrom);
     const until = parse(p.end.acUntil);
     if (!from || !until) continue;
@@ -30,7 +31,7 @@ export function legacySessions(readings: Reading[]): AcSession[] {
         id: `legacy-${p.end.id}-${night}`,
         startAt: new Date(start).toISOString(),
         endAt: new Date(end).toISOString(),
-        setpoint: p.end.acSetpoint,
+        setpoint: p.end.acSetpoint ?? null,
         outdoorAvg: null,
       });
     }

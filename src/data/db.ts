@@ -21,7 +21,14 @@ export class AppDB extends Dexie {
       .stores({ sessions: 'id, startAt' })
       .upgrade(async (tx) => {
         const readings = (await tx.table('readings').toArray()) as Reading[];
-        await tx.table('sessions').bulkPut(legacySessions(readings));
+        let converted: AcSession[] = [];
+        try {
+          converted = legacySessions(readings);
+        } catch (e) {
+          // An error here would undo the upgrade and lock the user out of their readings on every start.
+          console.error('Could not convert the old AC times', e);
+        }
+        await tx.table('sessions').bulkPut(converted);
       });
   }
 }
