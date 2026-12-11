@@ -6,7 +6,8 @@ import { computeFindings, type ChartSpec } from '../domain/findings';
 import { formatMoney } from '../domain/money';
 import { describeExclusions, type Exclusion, type Observation } from '../domain/observations';
 import type { Period } from '../domain/periods';
-import type { Settings } from '../domain/types';
+import type { AcSession, Settings } from '../domain/types';
+import { EstimateCard } from './EstimateCard';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, Tooltip);
 
@@ -14,10 +15,12 @@ interface Props {
   periods: Period[];
   observations: Observation[];
   excluded: Exclusion[];
+  sessions: AcSession[];
   settings: Settings;
+  now: number;
 }
 
-export function FindingsView({ periods, observations, excluded, settings }: Props) {
+export function FindingsView({ periods, observations, excluded, sessions, settings, now }: Props) {
   const findings = useMemo(
     () => computeFindings(periods, observations, { pricePerKWh: settings.pricePerKWh, currency: settings.currency, today: dateKey(new Date()) }),
     [periods, observations, settings.pricePerKWh, settings.currency],
@@ -29,6 +32,7 @@ export function FindingsView({ periods, observations, excluded, settings }: Prop
   return (
     <div>
       <h1>Findings</h1>
+      <EstimateCard observations={observations} sessions={sessions} settings={settings} now={now} />
       <div className="stats">
         <div className="stat"><small>Nights logged</small><b>{nights}</b></div>
         <div className="stat"><small>Avg / night</small><b>{nights ? `${(kWh / nights).toFixed(2)} kWh` : '—'}</b></div>

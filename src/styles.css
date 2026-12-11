@@ -98,6 +98,8 @@ input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; accent-color:
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .chip { appearance: none; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 999px; padding: 6px 12px; font: 600 0.95rem var(--mono); cursor: pointer; min-height: 36px; }
 .finding .basis { font-size: 0.75rem; color: var(--muted); margin-top: 8px; }
+.stepper { text-align: center; min-width: 0; }
+.estimate { font-size: 1.1rem; }
 .chart { position: relative; height: 210px; }
 .results { list-style: none; padding: 0; margin: 8px 0 0; }
 .results li + li { margin-top: 6px; }

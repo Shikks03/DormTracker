@@ -78,7 +78,7 @@ export default function App() {
       {tab === 'add' && (
         <AddReading key={editing?.id ?? addDate ?? 'new'} readings={readings} sessions={sessions} settings={settings} editing={editing} initialDate={addDate} onDone={() => go('calendar')} />
       )}
-      {tab === 'findings' && <FindingsView periods={periods} observations={observations} excluded={excluded} settings={settings} />}
+      {tab === 'findings' && <FindingsView periods={periods} observations={observations} excluded={excluded} sessions={sessions} settings={settings} now={now} />}
       {tab === 'settings' && <SettingsView readings={readings} sessions={sessions} settings={settings} />}
       <TabBar tab={tab} onChange={go} />
     </div>
