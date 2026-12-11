@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { forecastAvg } from '../data/weather';
 import { formatTime } from '../domain/dates';
-import { chooseModel, estimate, hoursPerStart, MIN_OBSERVATIONS, referenceSetting } from '../domain/model';
+import { chooseModel, estimate, MIN_OBSERVATIONS, referenceSetting, usualHours } from '../domain/model';
 import { formatMoney } from '../domain/money';
 import type { Observation } from '../domain/observations';
 import { lastSetpoint, plannedStart } from '../domain/sessions';
@@ -22,15 +22,10 @@ function rangeText([lo, hi]: [number, number]): string {
   return a === b ? 'Usually within 0.1 kWh of that.' : `Usually ${a} to ${b} kWh.`;
 }
 
-function medianHours(observations: Observation[], setpoint: number | null): number {
-  const hs = observations.filter((o) => o.setpoint === setpoint).map(hoursPerStart).sort((a, b) => a - b);
-  return hs.length ? Math.round(hs[Math.floor(hs.length / 2)] * 2) / 2 : 8;
-}
-
 export function EstimateCard({ observations, sessions, settings, now }: Props) {
   const reference = referenceSetting(observations);
   const [setpoint, setSetpoint] = useState(reference ?? lastSetpoint(sessions, []) ?? 24);
-  const [hours, setHours] = useState(() => Math.max(0.5, medianHours(observations, reference)));
+  const [hours, setHours] = useState(() => usualHours(observations, reference));
   const [forecast, setForecast] = useState<number | null>(null);
 
   const choice = useMemo(() => chooseModel(observations, setpoint), [observations, setpoint]);

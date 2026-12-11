@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModel, chooseModel, estimate, referenceSetting } from './model';
+import { buildModel, chooseModel, estimate, referenceSetting, usualHours } from './model';
 import type { Observation } from './observations';
 
 let n = 0;
@@ -12,6 +12,23 @@ const HOURS = [5, 9, 6, 8, 7, 10, 5.5, 8.5, 6.5, 9.5, 7.5, 6];
 const TEMPS = [26, 28, 29, 25.5, 27, 26.5, 28.5, 25, 27.5, 29.5, 26, 28];
 const nightsOf = (count: number, f: (i: number) => Partial<Observation> & { kWh: number; hours: number }) =>
   Array.from({ length: count }, (_, i) => O(f(i)));
+
+describe('hours per start', () => {
+  it('ignores periods where the AC was already on', () => {
+    const nights = nightsOf(6, (i) => ({ kWh: 3 + WOBBLE[i], hours: 8 }));
+    const tail = O({ kWh: 0.8, hours: 2, starts: 0 });
+    expect(buildModel([...nights, tail], 23)!.hoursRange).toEqual([8, 8]);
+    expect(buildModel([tail, tail, tail], 23)!.hoursRange).toEqual([2, 2]);
+    expect(usualHours([...nights, tail, tail, tail, tail, tail, tail, tail], 23)).toBe(8);
+  });
+
+  it('gives the median to the nearest half hour', () => {
+    expect(usualHours([O({ kWh: 1, hours: 5 }), O({ kWh: 1, hours: 10 })], 23)).toBe(7.5);
+    expect(usualHours([O({ kWh: 1, hours: 5 }), O({ kWh: 1, hours: 6.2 }), O({ kWh: 1, hours: 10 })], 23)).toBe(6);
+    expect(usualHours([O({ kWh: 1, hours: 30 })], 23)).toBe(24);
+    expect(usualHours([], null)).toBe(8);
+  });
+});
 
 describe('average level', () => {
   it('needs 3 observations at the setting', () => {

@@ -50,6 +50,13 @@ describe('buildObservations', () => {
     expect(reason(oneNight, [S(at(3, 22), at(4, 6), null)])).toBe('setting');
   });
 
+  it('leaves out periods with under 30 minutes of AC, such as the tail after a morning photo', () => {
+    const rs = [R('a', at(4, 7, 30), 5), R('b', at(4, 21), 5.02)];
+    expect(run(rs, [S(at(3, 22), at(4, 7, 33))]).excluded).toEqual([{ periodId: 'b', reason: 'short' }]);
+    expect(run(rs, [S(at(4, 13), at(4, 13, 29))]).excluded).toEqual([{ periodId: 'b', reason: 'short' }]);
+    expect(run(rs, [S(at(4, 13), at(4, 13, 30))]).observations).toHaveLength(1);
+  });
+
   it('leaves the temperature out when any session lacks one', () => {
     expect(run(oneNight, [S(at(3, 13), at(3, 15), 23, 32), S(at(3, 22), at(4, 4))]).observations[0].outdoor).toBeNull();
   });

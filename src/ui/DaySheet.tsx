@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { deleteReading, deleteSession, newId, saveSession } from '../data/db';
 import { atTime, dateKey, formatDateTime, parseKey } from '../domain/dates';
 import { formatMoney } from '../domain/money';
+import { MIN_AC_HOURS } from '../domain/observations';
 import type { Period } from '../domain/periods';
 import { lastSetpoint, missingNights, overlapHours, periodAcHours, periodSetpoint, sortSessions } from '../domain/sessions';
 import type { AcSession, Reading, Settings } from '../domain/types';
@@ -115,7 +116,7 @@ function PeriodCard({ p, sessions, settings, onEdit }: { p: Period; sessions: Ac
         <dd>{setpoint !== null ? `${setpoint}°C` : '—'}</dd>
         <dt>AC on</dt>
         <dd>{hours > 0 ? `${hours.toFixed(1)} h${complete ? '' : ' (some times missing)'}` : 'no times'}</dd>
-        {hours > 0 && complete && (<><dt>kWh / AC hour</dt><dd>{(p.kWh / hours).toFixed(3)}</dd></>)}
+        {hours >= MIN_AC_HOURS && complete && (<><dt>kWh / AC hour</dt><dd>{(p.kWh / hours).toFixed(3)}</dd></>)}
         <dt>Outdoor</dt>
         <dd>
           {p.end.outdoorAvg !== null

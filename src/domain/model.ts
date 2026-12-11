@@ -33,9 +33,23 @@ export interface UsageModel extends Coeffs {
   outdoorRange: [number, number] | null;
 }
 
-export const hoursPerStart = (o: Observation): number => o.hours / Math.max(1, o.starts);
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const range = (xs: number[]): [number, number] => [Math.min(...xs), Math.max(...xs)];
+
+/** Hours per start. Periods where the AC was already on say nothing about how long a session lasts,
+ *  so they only count when there is nothing else. */
+function hoursPerStart(obs: Observation[]): number[] {
+  const started = obs.filter((o) => o.starts > 0);
+  return (started.length ? started : obs).map((o) => o.hours / Math.max(1, o.starts));
+}
+
+/** Median hours per start at a setting, to the nearest half hour; 8 without any data. */
+export function usualHours(observations: Observation[], setpoint: number | null): number {
+  const hs = hoursPerStart(observations.filter((o) => o.setpoint === setpoint)).sort((a, b) => a - b);
+  if (!hs.length) return 8;
+  const median = (hs[Math.floor((hs.length - 1) / 2)] + hs[Math.floor(hs.length / 2)]) / 2;
+  return Math.min(24, Math.max(0.5, Math.round(median * 2) / 2));
+}
 
 /** Least squares by the normal equations; null when the columns don't pin down a unique answer. */
 function leastSquares(rows: number[][], y: number[]): number[] | null {
@@ -110,7 +124,7 @@ export function buildModel(observations: Observation[], setpoint: number): Usage
   let shape: Shape = { start: false, heat: false };
 
   const tryStart = () => {
-    const [h0, h1] = range(obs.map(hoursPerStart));
+    const [h0, h1] = range(hoursPerStart(obs));
     const enough = obs.length >= START_MIN && h1 - h0 >= START_SPREAD_H - EPS;
     if (enough && better({ ...shape, start: true }, shape, obs)) shape = { ...shape, start: true };
   };
@@ -137,7 +151,7 @@ export function buildModel(observations: Observation[], setpoint: number): Usage
     missPerHour: perHour[Math.ceil(0.8 * perHour.length) - 1],
     count: obs.length,
     nights: sum(obs.map((o) => o.nights)),
-    hoursRange: range(obs.map(hoursPerStart)),
+    hoursRange: range(hoursPerStart(obs)),
     outdoorRange: shape.heat ? range(obs.map((o) => o.outdoor as number)) : null,
   };
 }

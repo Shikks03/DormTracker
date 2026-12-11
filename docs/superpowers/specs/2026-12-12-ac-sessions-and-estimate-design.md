@@ -117,6 +117,7 @@ interface Observation {
 | Meter reset | `period.reset` is true, because usage before the reset is lost |
 | Missing AC times | A covered night *D* has no session overlapping 18:00 on *D* to 12:00 on *D+1*, so an afternoon nap alone does not count. A same-day period needs at least one session |
 | Unfinished session | A session has no off time and started over 14 hours before the closing reading |
+| Too little AC use | The AC ran for under 30 minutes inside the period, for example the few minutes between a morning photo and switching it off. Meter rounding would swamp the result |
 | No or mixed setting | The sessions have different settings, or any has none |
 
 Findings shows the result, for example "2 readings left out: 1 without AC times, 1 meter reset".
@@ -131,6 +132,7 @@ Pure TypeScript in `domain/model.ts`. It is fitted to the observations at one se
 | Start + hours | `kWh = a × starts + b × hours` | 6, with hours per start varying by at least 2 h |
 | Heat | adds `c × hours × (outdoor − mean outdoor)` | 10 with temperatures, varying by at least 2°C |
 
+- Hours per start ignore periods where the AC was already on and never started, unless there are no others.
 - `r` is total kWh divided by total hours. The other levels use least squares. A level is rejected if `a < 0`, `b <= 0` or `c < 0`, or if the fit has no unique solution.
 - **Choosing a level:** predict each observation from a model fitted to all the others. The error is the total absolute miss divided by total hours. Start + hours replaces Average only if its error is at least 5% lower. The heat term is then added to the winner under the same rule, with both compared on the observations that have temperatures. If the heat term is added to Average, the starting cost is tried once more, because changing weather can hide it until heat is accounted for.
 - **Range:** the 80th percentile (nearest rank) of absolute miss per hour from those same predictions, multiplied by the requested hours. The lower end never goes below 0.
@@ -170,7 +172,7 @@ The "usage so far" on the AC button card uses the same model with the elapsed ho
 
 The first four stay hidden until they have enough usable observations. They no longer fall back to kWh per night.
 
-In the calendar and day sheet, a period's setting is the one with the most AC hours, or the reading's `acSetpoint` if there are no sessions. The day sheet shows total AC hours and kWh per AC hour.
+In the calendar and day sheet, a period's setting is the one with the most AC hours, or the reading's `acSetpoint` if there are no sessions. The day sheet shows total AC hours and, from 30 minutes of AC, kWh per AC hour.
 
 ## Code structure
 

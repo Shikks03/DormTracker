@@ -15,7 +15,10 @@ export interface Observation {
   outdoor: number | null; // °C while the AC was on, weighted by hours
 }
 
-export type ExclusionReason = 'reset' | 'times' | 'unfinished' | 'setting';
+export type ExclusionReason = 'reset' | 'times' | 'unfinished' | 'short' | 'setting';
+
+/** With less AC time than this, meter rounding and other small errors swamp the kWh per hour. */
+export const MIN_AC_HOURS = 0.5;
 
 export interface Exclusion {
   periodId: string;
@@ -29,6 +32,7 @@ export function buildObservations(periods: Period[], sessions: AcSession[]): { o
     const from = Date.parse(p.start.takenAt);
     const to = Date.parse(p.end.takenAt);
     const inside = sessionsBetween(sessions, from, to);
+    const hours = inside.reduce((a, s) => a + overlapHours(s, from, to), 0);
     const settings = new Set(inside.map((s) => s.setpoint));
     const [setpoint] = settings;
     const reason: ExclusionReason | null = p.reset
@@ -37,15 +41,16 @@ export function buildObservations(periods: Period[], sessions: AcSession[]): { o
         ? 'times'
         : inside.some((s) => isForgotten(s, to))
           ? 'unfinished'
-          : settings.size !== 1 || setpoint === null
-            ? 'setting'
-            : null;
+          : hours < MIN_AC_HOURS
+            ? 'short'
+            : settings.size !== 1 || setpoint === null
+              ? 'setting'
+              : null;
     if (reason || setpoint === null) {
       excluded.push({ periodId: p.id, reason: reason ?? 'setting' });
       continue;
     }
     const parts = inside.map((s) => ({ hours: overlapHours(s, from, to), temp: s.outdoorAvg }));
-    const hours = parts.reduce((a, x) => a + x.hours, 0);
     const known = parts.every((x) => x.temp !== null);
     observations.push({
       periodId: p.id,
@@ -65,6 +70,7 @@ const REASONS: [ExclusionReason, string][] = [
   ['times', 'without AC times'],
   ['reset', 'meter reset'],
   ['unfinished', 'with an unfinished AC session'],
+  ['short', 'with under 30 min of AC'],
   ['setting', 'with no or mixed AC settings'],
 ];
 
