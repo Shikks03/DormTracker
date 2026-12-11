@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveSettings } from '../../data/db';
 import { morningOf } from '../../domain/dates';
-import type { Crop, Reading, Settings } from '../../domain/types';
+import type { AcSession, Crop, Reading, Settings } from '../../domain/types';
 import { loadPhoto, makeGrayAt, rotateCanvas } from '../../ocr/canvas';
 import { readMeterRobust } from '../../ocr/robust';
 import type { ReadResult } from '../../ocr/vote';
@@ -10,6 +10,7 @@ import { CropStep } from './CropStep';
 
 interface Props {
   readings: Reading[];
+  sessions: AcSession[];
   settings: Settings;
   editing: Reading | null;
   initialDate?: string | null; // date key picked on the calendar; the reading starts at 07:30 that day
@@ -36,7 +37,7 @@ async function framedPreview(photo: HTMLCanvasElement, angle: number, crop: Crop
   return blob ? URL.createObjectURL(blob) : undefined;
 }
 
-export function AddReading({ readings, settings, editing, initialDate, onDone }: Props) {
+export function AddReading({ readings, sessions, settings, editing, initialDate, onDone }: Props) {
   const [step, setStep] = useState<Step>(editing ? 'confirm' : 'capture');
   const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null);
   const [angle, setAngle] = useState(settings.ocr.angle);
@@ -138,6 +139,7 @@ export function AddReading({ readings, settings, editing, initialDate, onDone }:
   return (
     <ConfirmStep
       readings={readings}
+      sessions={sessions}
       settings={settings}
       editing={editing}
       ocr={ocr}
