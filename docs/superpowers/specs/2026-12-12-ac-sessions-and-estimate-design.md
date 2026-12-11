@@ -1,7 +1,7 @@
 # AC sessions, usage insights and tonight's estimate (Phase 1)
 
 Date: 2026-12-12. Builds on `2026-12-03-dorm-ac-tracker-design.md` and `2026-12-05-calendar-add-and-night-ribbons-design.md`.
-Status: design approved in conversation; written spec awaiting review.
+Status: approved. Plan: `docs/superpowers/plans/2026-12-12-ac-sessions-and-estimate.md`.
 
 ## Goals
 
@@ -72,7 +72,7 @@ The old fields are left in the stored readings, so the conversion destroys nothi
 A card at the top of the calendar screen:
 
 - **Off:** shows the setting (from the latest session, then the latest reading), an optional planned off time, and **AC on**. With no earlier setting, the user must enter one before turning it on.
-- **On:** shows "On since 10:41 PM · 23°C", the planned off time if set, and the usage so far when an estimate is available. **AC off** sets `endAt` to now. **Edit** opens the session editor, for example if the AC was started earlier.
+- **On:** shows "On since 10:41 PM · 23°C", the planned off time if set, and the usage so far when an estimate is available. **AC off** sets `endAt` to now, or removes the session if it lasted under a minute, since that is a mis-tap. **Edit** opens the session editor, for example if the AC was started earlier.
 - **Forgotten:** if a session with no off time started over 14 hours ago, the card asks "Is the AC still on?" with **Still on** (hides the question until the app is next opened) and **Set off time**.
 
 The **session editor** has start, end, setting and delete. It shows an error if the end is not after the start or the session overlaps another one. It is also available from the day sheet, which lists the sessions in each period and has an **Add AC time** button.
@@ -132,7 +132,7 @@ Pure TypeScript in `domain/model.ts`. It is fitted to the observations at one se
 | Heat | adds `c × hours × (outdoor − mean outdoor)` | 10 with temperatures, varying by at least 2°C |
 
 - `r` is total kWh divided by total hours. The other levels use least squares. A level is rejected if `a < 0`, `b <= 0` or `c < 0`, or if the fit has no unique solution.
-- **Choosing a level:** predict each observation from a model fitted to all the others. The error is the total absolute miss divided by total hours. Start + hours replaces Average only if its error is at least 5% lower. The heat term is then added to the winner under the same rule, with both compared on the observations that have temperatures.
+- **Choosing a level:** predict each observation from a model fitted to all the others. The error is the total absolute miss divided by total hours. Start + hours replaces Average only if its error is at least 5% lower. The heat term is then added to the winner under the same rule, with both compared on the observations that have temperatures. If the heat term is added to Average, the starting cost is tried once more, because changing weather can hide it until heat is accounted for.
 - **Range:** the 80th percentile (nearest rank) of absolute miss per hour from those same predictions, multiplied by the requested hours. The lower end never goes below 0.
 - **Estimating:** uses one start, the requested hours, and the outdoor temperature if the heat term is in use. With no temperature available, the heat term is left out.
 
@@ -156,7 +156,7 @@ At the top of Findings, with a setting and hours. They start at the reference se
 - It warns when the hours are outside the logged range, or the outdoor temperature is outside the range the model has seen.
 - Under 3 observations, it shows how many more readings with AC times are needed.
 
-The "usage so far" on the AC button card uses the same model with the elapsed hours.
+The "usage so far" on the AC button card uses the same model with the elapsed hours, at the average outdoor temperature.
 
 ## Findings
 
@@ -184,7 +184,7 @@ src/data/db.ts                version 2, session reads and writes, combined save
 src/data/backup.ts            version 2 format, version 1 import
 src/data/weather.ts           forecast request
 src/data/weatherSync.ts       fills session temperatures
-src/ui/AcCard.tsx, SessionEditor.tsx, EstimateCard.tsx
+src/ui/AcCard.tsx, SessionEditor.tsx, SessionRow.tsx, EstimateCard.tsx, useNow.ts
 ```
 
 Observations and models are derived from stored data with `useMemo`, like periods, and never stored. No new dependencies.
