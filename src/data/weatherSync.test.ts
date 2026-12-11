@@ -47,4 +47,48 @@ describe('fillMissingTemps', () => {
     const [, from, to] = vi.mocked(fetchPeriodTemps).mock.calls[0];
     expect(Date.parse(to) - Date.parse(from)).toBeGreaterThanOrEqual(hour);
   });
+
+  it('fetches again when times are edited during a request', async () => {
+    await saveSettings({ location: { lat: 14.6, lon: 121, label: 'Test' } });
+    const s = { id: 's', startAt: '2026-12-01T14:00:00.000Z', endAt: '2026-12-01T22:00:00.000Z', setpoint: 23, outdoorAvg: null };
+    await saveSession(s);
+    const first = R('2026-12-01T00:00:00.000Z', 5);
+    const second = R('2026-12-02T00:00:00.000Z', 8);
+    await saveReading(first);
+    await saveReading(second);
+
+    // Reading: its time moves while its first request runs. Session: the same, one request later.
+    const fetched = vi.mocked(fetchPeriodTemps);
+    const old = { avg: 40, max: 41 };
+    fetched.mockImplementationOnce(async () => {
+      await saveReading({ ...second, takenAt: '2026-12-02T06:00:00.000Z' });
+      return old;
+    });
+    fetched.mockImplementationOnce(async () => {
+      await saveSession({ ...s, endAt: '2026-12-01T20:00:00.000Z' });
+      return old;
+    });
+    await fillMissingTemps();
+    expect((await listReadings()).map((r) => r.outdoorAvg)).toEqual([null, 25]);
+    expect((await listSessions()).map((x) => x.outdoorAvg)).toEqual([25]);
+  });
+
+  it('stops after one pass when two readings share a timestamp', async () => {
+    await saveSettings({ location: { lat: 14.6, lon: 121, label: 'Test' } });
+    for (const kWh of [5, 6, 7]) await saveReading(R('2026-12-01T00:00:00.000Z', kWh));
+    await fillMissingTemps();
+    expect(fetchPeriodTemps).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not use a temperature fetched for a different previous reading', async () => {
+    await saveSettings({ location: { lat: 14.6, lon: 121, label: 'Test' } });
+    await saveReading(R('2026-12-01T00:00:00.000Z', 5));
+    await saveReading(R('2026-12-05T00:00:00.000Z', 9));
+    vi.mocked(fetchPeriodTemps).mockImplementationOnce(async () => {
+      await saveReading(R('2026-12-03T00:00:00.000Z', 7)); // backdated insert
+      return { avg: 40, max: 41 };
+    });
+    await fillMissingTemps();
+    expect((await listReadings()).map((r) => r.outdoorAvg)).toEqual([null, 25, 25]);
+  });
 });
