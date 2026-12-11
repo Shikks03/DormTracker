@@ -3365,3 +3365,15 @@ Expected: no console errors and no sideways scrolling.
 - [ ] **Step 4: Compare with the spec**
 
 Read the spec section by section and note anything missing or different. Fix it, or report it to the user.
+
+## Changes after review
+
+The code blocks above are the first version. The review and the browser check led to these later commits, so the repository is the reference:
+
+- `useNow` returns the live time, so the AC card reacts to a tap at once.
+- The version 2 upgrade skips readings with an unusable date instead of failing.
+- The weather sync checks that a period or session hasn't changed before storing a temperature, and fetches again if it has.
+- Merging a version 1 backup keeps AC times that were corrected after the upgrade.
+- Periods with under 30 minutes of AC are left out, and hours per start ignore periods without a start.
+- A reading keeps the exact time it was taken.
+- Session editor: settings from 10 to 35°C, a second tap to delete, focus handling, and messages for failed saves. New files: `src/ui/DeleteButton.tsx`, `useAction.ts`, `useDialogFocus.ts`.
