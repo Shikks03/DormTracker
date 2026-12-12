@@ -3340,17 +3340,17 @@ git commit -m "feat(findings): tonight's estimate"
 
 ## Task 13: Final check
 
-- [ ] **Step 1: Run everything**
+- [x] **Step 1: Run everything**
 
 Run: `npx vitest run` (includes the OCR photo tests, about 15 s) and then `npm run build`
 Expected: all tests pass, the build succeeds.
 
-- [ ] **Step 2: Check the upgrade with real version 1 data**
+- [x] **Step 2: Check the upgrade with real version 1 data**
 
 In a browser, open the app as built from commit `ada7d18`. Add two readings a day apart, the second with an on/off time. Then open the new build on the same origin.
 Expected: both readings are still there, and the day sheet lists one AC time matching the old on/off times.
 
-- [ ] **Step 3: Walk through the whole flow at 390 px wide**
+- [x] **Step 3: Walk through the whole flow at 390 px wide**
 
 1. Turn the AC on with an off time, then edit it and turn it off.
 2. Add a reading by hand with "Same as last night".
@@ -3362,7 +3362,7 @@ Expected: both readings are still there, and the day sheet lists one AC time mat
 
 Expected: no console errors and no sideways scrolling.
 
-- [ ] **Step 4: Compare with the spec**
+- [x] **Step 4: Compare with the spec**
 
 Read the spec section by section and note anything missing or different. Fix it, or report it to the user.
 
@@ -3377,3 +3377,9 @@ The code blocks above are the first version. The review and the browser check le
 - Periods with under 30 minutes of AC are left out, and hours per start ignore periods without a start.
 - A reading keeps the exact time it was taken.
 - Session editor: settings from 10 to 35°C, a second tap to delete, focus handling, and messages for failed saves. New files: `src/ui/DeleteButton.tsx`, `useAction.ts`, `useDialogFocus.ts`.
+- Final check (Task 13): the version 1 upgrade and the 390 px walkthrough passed in light and dark mode, with no console errors and no sideways scrolling. The spec comparison then led to these changes:
+  - A rough guess warns about outdoor temperature using the shifted temperature.
+  - The AC card labels a rough "usage so far".
+  - Cost-per-hour points are shown at the mean outdoor temperature when the heat term is in use.
+  - More domain tests.
+  - Spec notes for three deliberate rules.
