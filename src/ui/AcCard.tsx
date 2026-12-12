@@ -121,7 +121,7 @@ function On({ session: s, observations, settings, now, onEdit }: OnProps) {
         {s.endAt && <div className="muted">Turns off at {(Date.parse(s.endAt) - now < FORGOTTEN_HOURS * 3_600_000 ? formatTime : formatDateTime)(s.endAt)}</div>}
         {soFar !== null && (
           <div className="muted">
-            About {soFar.toFixed(1)} kWh so far{settings.pricePerKWh > 0 && ` (${formatMoney(soFar * settings.pricePerKWh, settings.currency)})`}
+            {choice?.rough ? 'Rough guess: about' : 'About'} {soFar.toFixed(1)} kWh so far{settings.pricePerKWh > 0 && ` (${formatMoney(soFar * settings.pricePerKWh, settings.currency)})`}
           </div>
         )}
       </div>
