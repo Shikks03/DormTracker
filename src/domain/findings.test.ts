@@ -44,6 +44,31 @@ describe('hourCost', () => {
   });
 });
 
+describe('hourCost with a heat effect', () => {
+  const HOURS = [5, 9, 6, 8, 7, 10, 5.5, 8.5, 6.5, 9.5, 7.5, 6];
+  const TEMPS = [26, 28, 29, 25.5, 27, 26.5, 28.5, 25, 27.5, 29.5, 26, 28];
+  const WOBBLE = [0.03, -0.04, 0.02, -0.01, 0.04, -0.03, 0.01, -0.02, 0.03, -0.03, 0.02, -0.02];
+  const obs = HOURS.map((h, i) => O({ hours: h, outdoor: TEMPS[i], kWh: 0.8 + 0.3 * h + 0.04 * h * (TEMPS[i] - 27) + WOBBLE[i] }));
+
+  it('plots the nights at the mean outdoor temperature, so the line fits them', () => {
+    const f = hourCost(obs, { pricePerKWh: 0, currency: 'USD' })!;
+    const chart = f.chart!;
+    if (chart.kind !== 'scatter') throw new Error('expected a scatter chart');
+    expect(chart.note).toMatch(/average outdoor temperature/);
+    expect(chart.points).toHaveLength(12);
+    for (const p of chart.points) expect(Math.abs(p.y - (chart.line.intercept + chart.line.slope * p.x))).toBeLessThan(0.1);
+    // Without the adjustment the hot, long nights would sit well above the line.
+    const raw = obs.map((o) => Math.abs(o.kWh - (chart.line.intercept + chart.line.slope * o.hours)));
+    expect(Math.max(...raw)).toBeGreaterThan(0.2);
+  });
+
+  it('has no note without a heat effect', () => {
+    const plain = [5, 6, 7, 8, 9, 10].map((h) => O({ hours: h, kWh: 1 + 0.3 * h }));
+    const chart = hourCost(plain, { pricePerKWh: 0, currency: 'USD' })!.chart!;
+    expect(chart.kind === 'scatter' && chart.note).toBeUndefined();
+  });
+});
+
 describe('setpointComparison', () => {
   it('is hidden until two settings each have 3 observations', () => {
     expect(setpointComparison([...times(3, { kWh: 2 }), ...times(2, { kWh: 3, setpoint: 22 })])).toBeNull();

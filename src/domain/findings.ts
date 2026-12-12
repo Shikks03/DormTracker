@@ -7,7 +7,7 @@ import { formatMoney } from './money';
 
 export type ChartSpec =
   | { kind: 'bar'; labels: string[]; values: number[]; yLabel: string }
-  | { kind: 'scatter'; points: { x: number; y: number }[]; line: { slope: number; intercept: number }; xLabel: string; yLabel: string };
+  | { kind: 'scatter'; points: { x: number; y: number }[]; line: { slope: number; intercept: number }; xLabel: string; yLabel: string; note?: string };
 
 export interface Finding {
   id: string;
@@ -51,7 +51,8 @@ export function hourCost(observations: Observation[], o: Pick<FindingOptions, 'p
   const amount = (kWh: number) => `${kWh.toFixed(2)} kWh${o.pricePerKWh > 0 ? ` (${formatMoney(kWh * o.pricePerKWh, o.currency)})` : ''}`;
   const points = observations
     .filter((x) => x.setpoint === ref && x.starts === 1 && (!m.heat || x.outdoor !== null))
-    .map((x) => ({ x: round(x.hours, 2), y: x.kWh }));
+    // With a heat effect the line is the level at the mean outdoor temperature, so move each night there too.
+    .map((x) => ({ x: round(x.hours, 2), y: m.heat ? x.kWh - m.perDegreeHour * x.hours * ((x.outdoor as number) - (m.meanOutdoor as number)) : x.kWh }));
   return {
     id: 'hour-cost',
     title: 'Cost per hour',
@@ -61,7 +62,7 @@ export function hourCost(observations: Observation[], o: Pick<FindingOptions, 'p
     basis: m.nights,
     chart:
       new Set(points.map((p) => p.x)).size >= 2
-        ? { kind: 'scatter', points, line: { slope: m.perHour, intercept: m.start }, xLabel: 'AC hours', yLabel: 'kWh' }
+        ? { kind: 'scatter', points, line: { slope: m.perHour, intercept: m.start }, xLabel: 'AC hours', yLabel: 'kWh', ...(m.heat && { note: `Each night is shown as if it had been ${Math.round(m.meanOutdoor as number)}°C outside, the average outdoor temperature in your data.` }) }
         : undefined,
   };
 }

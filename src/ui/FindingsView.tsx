@@ -90,6 +90,7 @@ function FindingChart({ spec }: { spec: ChartSpec }) {
   const x1 = Math.max(...xs);
   const lineAt = (x: number) => ({ x, y: spec.line.intercept + spec.line.slope * x });
   return (
+    <>
     <div className="chart">
       <Scatter
         data={{
@@ -109,5 +110,7 @@ function FindingChart({ spec }: { spec: ChartSpec }) {
         }}
       />
     </div>
+    {spec.note && <p className="muted" style={{ fontSize: '0.8rem', margin: '4px 0 0' }}>{spec.note}</p>}
+    </>
   );
 }
