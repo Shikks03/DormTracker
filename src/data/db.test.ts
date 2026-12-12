@@ -55,6 +55,16 @@ const S = (id: string, startAt: string, endAt: string | null, outdoorAvg: number
   id, startAt, endAt, setpoint: 23, outdoorAvg,
 });
 
+describe('replaceAll with sessions', () => {
+  it('replaces readings and sessions in one go', async () => {
+    await saveReading(R('2026-12-03T00:00:00.000Z', 5));
+    await saveSession(S('old', '2026-12-01T14:00:00.000Z', '2026-12-01T22:00:00.000Z'));
+    await replaceAll([R('2026-11-01T00:00:00.000Z', 1)], [S('new', '2026-11-01T14:00:00.000Z', '2026-11-01T22:00:00.000Z')]);
+    expect((await listReadings()).map((r) => r.kWh)).toEqual([1]);
+    expect((await listSessions()).map((s) => s.id)).toEqual(['new']);
+  });
+});
+
 describe('sessions', () => {
   it('saves, lists by start and deletes', async () => {
     await saveSession(S('b', '2026-12-03T14:00:00.000Z', null));

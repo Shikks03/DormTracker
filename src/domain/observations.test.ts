@@ -34,6 +34,12 @@ describe('buildObservations', () => {
     expect(observations.map((o) => [o.hours, o.starts])).toEqual([[7, 1], [10, 1]]);
   });
 
+  it('treats period time as [start, end): a session starting exactly at a photo belongs to the later period', () => {
+    const rs = [R('a', at(3, 8), 5), R('b', at(4, 5), 8), R('c', at(5, 8), 11)];
+    const { observations } = run(rs, [S(at(3, 22), at(4, 5)), S(at(4, 5), at(4, 7)), S(at(4, 22), at(5, 6))]);
+    expect(observations.map((o) => [o.periodId, o.hours, o.starts])).toEqual([['b', 7, 1], ['c', 10, 2]]);
+  });
+
   it('uses a multi-night gap only when every night has a session', () => {
     const rs = [R('a', at(1, 8), 5), R('b', at(3, 8), 11)];
     const first = S(at(1, 22), at(2, 6));

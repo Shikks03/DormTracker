@@ -136,6 +136,14 @@ describe('estimate', () => {
   });
 });
 
+describe('range', () => {
+  it('is the 80th percentile of the misses per hour, by nearest rank', () => {
+    // Equal hours, so each night is predicted by the mean of the other four: misses 3.75, 2.5, 1.25, 0 and 7.5 kWh.
+    const m = buildModel([1, 2, 3, 4, 10].map((kWh) => O({ kWh, hours: 8 })), 23)!;
+    expect(m.missPerHour).toBeCloseTo(3.75 / 8, 10); // the 4th of 5 (ceil(0.8 * 5) = 4), not the largest
+  });
+});
+
 describe('settings with little data', () => {
   const heat = nightsOf(12, (i) => ({ hours: HOURS[i], outdoor: TEMPS[i], kWh: 0.8 + 0.3 * HOURS[i] + 0.04 * HOURS[i] * (TEMPS[i] - 27) + WOBBLE[i] }));
 
@@ -157,6 +165,12 @@ describe('settings with little data', () => {
     expect(estimate(cooler, 8, 30).warnings).toEqual([]); // 30 is above the range, but 28 is not
     const hotter = chooseModel(heat, 21)!; // shift +2, so 28 outdoors is treated like 30
     expect(estimate(hotter, 8, 28).warnings).toEqual(['Tonight is hotter than any night in your data.']);
+  });
+
+  it('gives no guess when the setting has 3 observations but no usable model', () => {
+    const own = nightsOf(3, () => ({ kWh: 0, hours: 8, setpoint: 25 }));
+    expect(buildModel([...heat, ...own], 25)).toBeNull();
+    expect(chooseModel([...heat, ...own], 25)).toBeNull();
   });
 
   it('gives no guess without a known heat effect', () => {
