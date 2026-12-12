@@ -77,12 +77,12 @@ A card at the top of the calendar screen:
 
 The setting must be from 10 to 35°C. **Set off time** opens the session editor ready for an off time.
 
-The **session editor** has start, end, setting and delete. Deleting needs a second tap. A converted session without a setting can be saved without one. It shows an error if the end is not after the start or the session overlaps another one. It is also available from the day sheet, which lists the sessions in each period and has an **Add AC time** button.
+The **session editor** has start, end, setting and delete. Deleting needs a second tap. A converted session without a setting can be saved without one. It shows an error if the end is not after the start, the start is in the future, or the session overlaps another one. A session cannot start in the future; only its planned off time can be. It is also available from the day sheet, which lists the sessions in each period and has an **Add AC time** button.
 
 ## Adding a reading
 
 - The from/until inputs are replaced by a list of the sessions since the previous reading. The list updates when the reading's time changes.
-- If a covered night has no session, the screen asks when the AC ran and offers **Add AC time** and **Same as last night**. The second copies the clock times and setting of the latest session that started between 18:00 and 03:00. It fills the latest covered night that has no session.
+- If a covered night has no session, the screen asks when the AC ran and offers **Add AC time** and **Same as last night**. The second copies the clock times and setting of the latest session that started between 18:00 and 03:00. It fills the latest covered night that has no session. It copies only a session that has ended, never one still running or with no off time.
 - Nothing is prefilled without a tap. The reading can still be saved with no sessions.
 - The AC setting field appears only when there are no sessions, and starts empty.
 - Session changes on this screen are drafts. They are saved with the reading in one transaction, or discarded on Cancel.
@@ -174,7 +174,7 @@ The "usage so far" on the AC button card uses the same model with the elapsed ho
 
 The first four stay hidden until they have enough usable observations. They no longer fall back to kWh per night.
 
-In the calendar and day sheet, a period's setting is the one with the most AC hours, or the reading's `acSetpoint` if there are no sessions. The day sheet shows total AC hours and, from 30 minutes of AC, kWh per AC hour.
+In the calendar and day sheet, a period's setting is the one with the most AC hours, or the reading's `acSetpoint` if there are no sessions. The day sheet shows total AC hours and, from 30 minutes of AC, kWh per AC hour, but only when the period is complete: no meter reset and no night without AC times. Otherwise the kWh would not match the hours.
 
 ## Code structure
 
