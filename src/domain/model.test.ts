@@ -151,6 +151,14 @@ describe('settings with little data', () => {
     expect(chooseModel(heat, 26.5)).toBeNull();
   });
 
+  it('checks a rough guess against the shifted temperature', () => {
+    const cooler = chooseModel(heat, 25)!; // shift -2, so 26 outdoors is treated like 24
+    expect(estimate(cooler, 8, 26).warnings).toEqual(['Tonight is cooler than any night in your data.']);
+    expect(estimate(cooler, 8, 30).warnings).toEqual([]); // 30 is above the range, but 28 is not
+    const hotter = chooseModel(heat, 21)!; // shift +2, so 28 outdoors is treated like 30
+    expect(estimate(hotter, 8, 28).warnings).toEqual(['Tonight is hotter than any night in your data.']);
+  });
+
   it('gives no guess without a known heat effect', () => {
     expect(chooseModel(nightsOf(4, () => ({ kWh: 3, hours: 8 })), 25)).toBeNull();
   });

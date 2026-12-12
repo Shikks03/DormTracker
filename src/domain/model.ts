@@ -196,16 +196,17 @@ const hoursText = (h: number) => `${Math.round(h * 10) / 10}`;
 /** Usage of one AC session of `hours`. */
 export function estimate({ model, shift, rough }: ModelChoice, hours: number, outdoor: number | null): Estimate {
   const temp = outdoor ?? model.meanOutdoor;
-  const kWh = predict(model, 1, hours, temp === null ? null : temp + shift);
+  const effective = temp === null ? null : temp + shift; // what the model sees: a rough guess shifts the temperature
+  const kWh = predict(model, 1, hours, effective);
   const warnings: string[] = [];
   const [h0, h1] = model.hoursRange;
   if (hours < h0 - 0.05 || hours > h1 + 0.05) {
     warnings.push(`You've logged ${hoursText(h0)} to ${hoursText(h1)} h at ${model.setpoint}°C, so ${hoursText(hours)} h is a stretch.`);
   }
-  if (model.outdoorRange && temp !== null) {
+  if (model.outdoorRange && effective !== null) {
     const [t0, t1] = model.outdoorRange;
-    if (temp > t1 + 0.05) warnings.push('Tonight is hotter than any night in your data.');
-    if (temp < t0 - 0.05) warnings.push('Tonight is cooler than any night in your data.');
+    if (effective > t1 + 0.05) warnings.push('Tonight is hotter than any night in your data.');
+    if (effective < t0 - 0.05) warnings.push('Tonight is cooler than any night in your data.');
   }
   const spread = model.missPerHour * hours;
   return { kWh, range: rough ? null : [Math.max(0, kWh - spread), kWh + spread], warnings };
